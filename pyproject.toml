@@ -1,0 +1,36 @@
+[project]
+name = "usvg"
+version = "0.1.0"
+description = "Turn clean digital images into editable SVG with Baidu's Unlimited-SVG model"
+requires-python = ">=3.12,<3.13"
+# The model itself runs in a separate vLLM environment (see README.md).
+dependencies = [
+    "pillow",
+    "numpy",
+    "scikit-image",
+    "resvg-py",
+    "httpx",
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+]
+
+[project.scripts]
+usvg = "usvg.cli:main"
+
+[dependency-groups]
+dev = ["pytest"]
+bench = ["matplotlib", "vtracer"]
+
+[tool.uv]
+default-groups = ["dev", "bench"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/usvg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

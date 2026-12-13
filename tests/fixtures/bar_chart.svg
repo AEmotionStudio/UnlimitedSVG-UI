@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="background">
+    <path fill="#fff" d="M0 0H1024V1024H0Z"/>
+  </g>
+  <g id="revenue-bars">
+    <path fill="#2862ed" d="M164 479H316V910H164Z"/>
+    <path fill="#0e9b49" d="M354 315H506V910H354Z"/>
+    <path fill="#f39c00" d="M544 387H696V910H544Z"/>
+    <path fill="#df2222" d="M734 160H886V910H734Z"/>
+  </g>
+  <g id="plot-frame">
+    <path fill="none" stroke="#000" stroke-width="2" d="M128 123H922V910H128Z"/>
+  </g>
+  <g id="axis-ticks" fill="#000">
+    <path d="M120 189H128V191H120ZM120 293H128V295H120ZM120 396H128V398H120ZM120 499H128V501H120ZM120 602H128V604H120ZM120 705H128V707H120ZM120 808H128V810H120Z"/>
+    <path d="M239 910H241V919H239ZM429 910H431V919H429ZM619 910H621V919H619ZM809 910H811V919H809Z"/>
+  </g>
+  <g id="chart-title" fill="#000" font-family="DejaVu Sans, Arial, sans-serif" font-size="41">
+    <text x="525" y="109" text-anchor="middle" data-ocr="Revenue by quarter">Revenue by quarter</text>
+  </g>
+  <g id="vertical-axis-labels" fill="#000" font-family="DejaVu Sans, Arial, sans-serif" font-size="33" text-anchor="end">
+    <text x="113" y="203" data-ocr="70">70</text>
+    <text x="113" y="306" data-ocr="60">60</text>
+    <text x="113" y="409" data-ocr="50">50</text>
+    <text x="113" y="512" data-ocr="40">40</text>
+    <text x="113" y="615" data-ocr="30">30</text>
+    <text x="113" y="718" data-ocr="20">20</text>
+    <text x="113" y="821" data-ocr="10">10</text>
+    <text x="113" y="924" data-ocr="0">0</text>
+  </g>
+  <g id="horizontal-axis-labels" fill="#000" font-family="DejaVu Sans, Arial, sans-serif" font-size="33" text-anchor="middle">
+    <text x="240" y="953" data-ocr="Q1">Q1</text>
+    <text x="430" y="953" data-ocr="Q2">Q2</text>
+    <text x="620" y="953" data-ocr="Q3">Q3</text>
+    <text x="810" y="953" data-ocr="Q4">Q4</text>
+  </g>
+  <g id="vertical-axis-title" fill="#000" font-family="DejaVu Sans, Arial, sans-serif" font-size="33" text-anchor="middle">
+    <text data-ocr="Revenue (thousands)" y="0" transform="rotate(-90 288 222)">Revenue (thousands)</text>
+  </g>
+</svg>

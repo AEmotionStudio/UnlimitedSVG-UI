@@ -1,0 +1,194 @@
+"""Command line for usvg.
+
+    usvg convert logo.png                 writes logo.svg next to the image
+    usvg batch screenshots/ -o vectors/   converts a folder
+    usvg serve                            local web page with live preview
+    usvg engine                           starts the model server
+"""
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import __version__
+from .convert import TEMPERATURES, convert
+from .engine import DEFAULT_URL, Engine, EngineError
+from .score import render_png
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+ROOT = Path(__file__).resolve().parents[2]
+ENGINE_SCRIPT = ROOT / "scripts" / "serve_vllm.sh"
+
+
+def _engine(args):
+    engine = Engine(args.engine_url)
+    if not engine.healthy():
+        sys.exit(f"The model server is not running at {args.engine_url}.\n"
+                 "Start it in another terminal with: usvg engine   (ready after about two minutes)")
+    return engine
+
+
+def _temperatures(args):
+    return TEMPERATURES[: args.retries + 1]
+
+
+def _describe(result):
+    """One line per attempt, then the outcome."""
+    lines = []
+    for number, attempt in enumerate(result.attempts, 1):
+        detail = f"similarity {attempt.ssim:.2f}" if attempt.ssim is not None else "no usable SVG"
+        repaired = ", repaired" if attempt.repaired else ""
+        lines.append(f"  attempt {number} (temperature {attempt.temperature:g}): {attempt.status}{repaired}, "
+                     f"{attempt.seconds:.1f} s, {detail}")
+    lines += [f"  {note}" for note in result.notes]
+    lines += [f"  WARNING: {warning}" for warning in result.warnings]
+    return "\n".join(lines)
+
+
+def _write_outputs(result, svg_path, png_width=None, diff=False):
+    svg_path.parent.mkdir(parents=True, exist_ok=True)
+    svg_path.write_text(result.svg, encoding="utf-8")
+    written = [svg_path]
+    if png_width:
+        # Never NAME.png: that is often the input image itself.
+        png_path = svg_path.with_name(svg_path.stem + ".render.png")
+        png_path.write_bytes(render_png(result.svg, png_width))
+        written.append(png_path)
+    if diff and result.score and result.score.difference:
+        diff_path = svg_path.with_name(svg_path.stem + ".diff.png")
+        result.score.difference.save(diff_path)
+        written.append(diff_path)
+    return written
+
+
+def cmd_convert(args):
+    engine = _engine(args)
+    source = Path(args.image)
+    if not source.is_file():
+        sys.exit(f"No such image: {source}")
+    target = Path(args.output) if args.output else source.with_suffix(".svg")
+    if target.exists() and not args.force:
+        sys.exit(f"{target} already exists. Use --force to replace it, or -o to write somewhere else.")
+    try:
+        result = convert(source, engine, temperatures=_temperatures(args), clean=not args.no_clean)
+    except EngineError as error:
+        sys.exit(str(error))
+    if args.json:
+        print(json.dumps({"image": str(source), "output": str(target) if result.ok else None, **result.summary()}))
+    if not result.ok:
+        if not args.json:
+            print(f"{source}: failed\n{_describe(result)}", file=sys.stderr)
+        return 1
+    written = _write_outputs(result, target, args.png, args.diff)
+    if not args.json:
+        print(f"{source} -> {', '.join(str(path) for path in written)}\n{_describe(result)}")
+    return 0
+
+
+def cmd_batch(args):
+    engine = _engine(args)
+    source_dir, out_dir = Path(args.input), Path(args.output)
+    if not source_dir.is_dir():
+        sys.exit(f"No such folder: {source_dir}")
+    pattern = "**/*" if args.recursive else "*"
+    images = sorted(
+        path
+        for path in source_dir.glob(pattern)
+        if path.suffix.lower() in IMAGE_EXTS
+        # Skip the renders and difference maps this tool writes next to its SVGs.
+        and not path.name.endswith((".render.png", ".diff.png"))
+    )
+    if not images:
+        sys.exit(f"No images found in {source_dir}")
+
+    rows, failed, flagged = [], 0, 0
+    for index, source in enumerate(images, 1):
+        target = (out_dir / source.relative_to(source_dir)).with_suffix(".svg")
+        if target.exists() and not args.overwrite:
+            print(f"[{index}/{len(images)}] {source.name}: skipped, output exists")
+            continue
+        try:
+            result = convert(source, engine, temperatures=_temperatures(args), clean=not args.no_clean)
+        except EngineError as error:
+            sys.exit(str(error))
+        row = {"image": str(source.relative_to(source_dir)), "output": None, **result.summary()}
+        if result.ok:
+            _write_outputs(result, target, args.png, args.diff)
+            row["output"] = str(target.relative_to(out_dir))
+            state = f"similarity {result.ssim:.2f}" + (", CHECK" if result.warnings else "")
+            flagged += bool(result.warnings)
+        else:
+            failed += 1
+            state = "FAILED"
+        rows.append(row)
+        print(f"[{index}/{len(images)}] {source.name}: {state}, {len(result.attempts)} attempt(s)", flush=True)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "usvg-report.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    print(f"\n{len(rows) - failed} converted, {flagged} to check, {failed} failed. "
+          f"Details in {out_dir / 'usvg-report.json'}")
+    return 1 if failed else 0
+
+
+def cmd_serve(args):
+    import uvicorn
+
+    from .web.app import create_app
+
+    print(f"usvg preview at http://127.0.0.1:{args.port}  (model server: {args.engine_url})")
+    uvicorn.run(create_app(args.engine_url), host="127.0.0.1", port=args.port, log_level="warning")
+    return 0
+
+
+def cmd_engine(args):
+    if not ENGINE_SCRIPT.exists():
+        sys.exit(f"Missing {ENGINE_SCRIPT}")
+    os.execv("/usr/bin/env", ["env", "bash", str(ENGINE_SCRIPT)])
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="usvg", description="Turn clean digital images into editable SVG.")
+    parser.add_argument("--version", action="version", version=f"usvg {__version__}")
+    parser.add_argument("--engine-url", default=os.environ.get("USVG_ENGINE_URL", DEFAULT_URL),
+                        help="model server address (default %(default)s)")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def conversion_options(sub):
+        sub.add_argument("--retries", type=int, default=len(TEMPERATURES) - 1, choices=range(len(TEMPERATURES)),
+                         help="extra attempts at higher temperature when one fails (default %(default)s)")
+        sub.add_argument("--no-clean", action="store_true", help="keep the model's SVG exactly as generated")
+        sub.add_argument("--png", type=int, metavar="WIDTH", help="also write NAME.render.png at this width")
+        sub.add_argument("--diff", action="store_true",
+                         help="also write NAME.diff.png with differences from the input tinted red")
+
+    one = commands.add_parser("convert", help="convert one image")
+    one.add_argument("image")
+    one.add_argument("-o", "--output", help="SVG path (default: next to the image)")
+    one.add_argument("--json", action="store_true", help="print a machine-readable result")
+    one.add_argument("--force", action="store_true", help="replace the output file if it exists")
+    conversion_options(one)
+    one.set_defaults(run=cmd_convert)
+
+    many = commands.add_parser("batch", help="convert every image in a folder")
+    many.add_argument("input")
+    many.add_argument("-o", "--output", required=True, help="folder for the SVG files")
+    many.add_argument("-r", "--recursive", action="store_true", help="include subfolders")
+    many.add_argument("--overwrite", action="store_true", help="redo images whose SVG already exists")
+    conversion_options(many)
+    many.set_defaults(run=cmd_batch)
+
+    serve = commands.add_parser("serve", help="open the local web page with live preview")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.set_defaults(run=cmd_serve)
+
+    engine = commands.add_parser("engine", help="start the model server (stays in the foreground)")
+    engine.set_defaults(run=cmd_engine)
+
+    args = parser.parse_args(argv)
+    return args.run(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

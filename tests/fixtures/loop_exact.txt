@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <path id="calendar-day" d="M0 5Q0 0 5 0H19Q25 0 25 5V7Q25 12 19 12H5Q0 12 0 7Z"/>
+  </defs>
+  <g id="background">
+    <path fill="#fcfdfd" d="M0 0H1024V1024H0Z"/>
+  </g>
+  <g id="calendar" fill="#fff" stroke="#191a18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M75 114H112Q122 114 125 101L129 90Q133 81 145 81H190Q204 81 208 94L211 105Q213 114 223 114H257Q275 114 275 133V247Q275 264 258 264H76Q58 264 58 247V133Q58 114 75 114Z" stroke-width="13"/>
+    <path d="M214 185C214 211 194 232 168 232 142 232 120 211 120 185 120 159 141 138 167 138 193 138 214 159 214 185Z" stroke-width="13"/>
+    <path fill="none" d="M89 144H99M234 144H244" stroke-width="13"/>
+  </g>
+  <g id="calendar-bindings" fill="none" stroke="#191a18" stroke-linecap="round" stroke-width="14">
+    <path d="M469 69V112M552 69V112"/>
+  </g>
+  <g id="calendar-date-panel" fill="#fff" stroke="#191a18" stroke-linejoin="round">
+    <path d="M444 94H575Q599 94 599 119V245Q599 266 579 266H442Q422 266 422 245V120Q422 94 444 94Z" stroke-width="13"/>
+    <path fill="none" d="M424 140H597" stroke-width="12"/>
+    <g stroke="none">
+      <use href="#calendar-day" x="452" y="165"/>
+      <use href="#calendar-day" x="498" y="165"/>
+      <use href="#calendar-day" x="545" y="165"/>
+      <use href="#calendar-day" x="452" y="198"/>
+      <use href="#calendar-day" x="498" y="198"/>
+      <use href="#calendar-day" x="545" y="198"/>
+      <use href="#calendar-day" x="452" y="228"/>
+      <use href="#calendar-day" x="498" y="228"/>
+    </g>
+  </g>
+  <g id="notification-bell" fill="#fff" stroke="#191a18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M853 60V88" fill="none" stroke-width="14"/>
+    <path d="M826 247C825 266 836 280 853 280 870 280 882 266 882 247Z" stroke-width="13"/>
+    <path d="M765 247Q775 225 788 208L789 155C789 119 817 90 852 90 888 90 917 119 917 155L916 201Q916 207 920 212L944 247Z" stroke-width="13"/>
+  </g>
+  <g id="heart" fill="#fff" stroke="#191a18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M167 441C150 420 130 415 111 421 85 428 65 450 64 475 61 500 80 523 100 543 120 562 143 580 167 600 191 581 216 562 237 541 258 520 272 499 270 475 268 450 250 428 225 421 203 415 183 421 167 441Z" stroke-width="13"/>
+  </g>
+  <g id="location-pin" fill="#fff" stroke="#191a18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M510 625C495 603 470 562 451 525 440 504 433 490 436 468 439 432 470 401 508 401 547 400 580 430 584 468 588 490 579 510 568 531 550 565 526 603 510 625Z" stroke-width="13"/>
+    <path fill="none" d="M540 476C540 493 527 507 510 507 494 507 481 494 481 477 481 460 494 446 510 446 527 446 540 460 540 476Z" stroke-width="13"/>
+  </g>
+  <g id="shopping-cart" fill="none" stroke="#191a18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M746 405 781 404 802 528Q785 537 789 555 790 560 799 560H940" stroke-width="13"/>
+    <path d="M792 437H961L930 528H816Z" stroke-width="13"/>
+    <path d="M858 466V500M823 484H908M908 466V500" stroke-width="13"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff" stroke="none" d="M800 445H949L945 455H803Z"/>
+    <path fill="#fff"
