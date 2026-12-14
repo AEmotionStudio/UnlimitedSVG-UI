@@ -137,8 +137,24 @@ def cmd_serve(args):
 
     from .web.app import create_app
 
-    print(f"usvg preview at http://127.0.0.1:{args.port}  (model server: {args.engine_url})")
-    uvicorn.run(create_app(args.engine_url), host="127.0.0.1", port=args.port, log_level="warning")
+    card = None
+    if args.manage_engine:
+        from .engine import Engine
+        import shlex
+
+        from .gpu import NEEDED_MIB, Card, EngineProcess
+
+        if not ENGINE_SCRIPT.exists():
+            sys.exit(f"Missing {ENGINE_SCRIPT}")
+        log = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "usvg" / "engine.log"
+        engine = Engine(args.engine_url)
+        # For development: another command to run as the model server, and how much free GPU memory to insist on.
+        command = shlex.split(os.environ["USVG_ENGINE_COMMAND"]) if os.environ.get("USVG_ENGINE_COMMAND") else ["bash", str(ENGINE_SCRIPT)]
+        needed = int(os.environ.get("USVG_ENGINE_NEEDED_MIB", NEEDED_MIB))
+        card = Card(engine.healthy, launch=lambda: EngineProcess(command, log), needed=needed)
+        print(f"usvg starts and stops the model server itself. Its log: {log}")
+    print(f"usvg workspace at http://127.0.0.1:{args.port}  (model server: {args.engine_url})")
+    uvicorn.run(create_app(args.engine_url, card=card), host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
 
@@ -181,6 +197,8 @@ def main(argv=None):
 
     serve = commands.add_parser("serve", help="open the local web page with live preview")
     serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--manage-engine", action="store_true",
+                       help="start the model server, and unload and reload it to share the GPU with the assistant")
     serve.set_defaults(run=cmd_serve)
 
     engine = commands.add_parser("engine", help="start the model server (stays in the foreground)")

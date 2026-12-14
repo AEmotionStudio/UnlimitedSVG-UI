@@ -117,3 +117,46 @@ The report then shows the pass criteria.
 | Basic-shape share | Share of elements that are `rect`, `circle`, `line` and similar |
 | Text elements | Real `<text>` elements, as opposed to outlined letters |
 | Text recall | Share of the source SVG's text strings found in the output's text |
+
+## Assistant probe
+
+`bench/agent_probe.py` runs 18 fixed requests through the real assistant loop
+(`usvg.agent`) against local Ollama models and checks each outcome with code:
+where an element ended up, what colour a point of the render is, what the text
+says. It needs the GPU free of the conversion model, or `--cpu` (minutes per
+request).
+
+```sh
+.venv/bin/python bench/agent_probe.py                         # the three models below
+.venv/bin/python bench/agent_probe.py --models NAME --think both --tasks recolour,corner
+```
+
+Results on an RTX 4070 (14 December 2026, thinking off, temperature 0.2):
+
+| Model | Size | First run | After tool fixes | Tool calls that failed |
+| --- | --- | --- | --- | --- |
+| `eriktonon/deepseek-v4.1-flash-1017:9b` | 5.6 GB | 14 of 18 | 18 of 18 | 0 of 24 |
+| `huihui_ai/gemma-4-abliterated:12b` | 7.6 GB | 15 of 18 | 18 of 18 | 1 of 20 |
+| `eriktonon/qwen3.8-uncensored:9b` | 6.3 GB | 14 of 18 | 17 of 18 | 0 of 20 |
+
+In every case one undo restored the document exactly. Median time per request
+ranged from 3 to 25 seconds between models and runs; it was not stable enough
+to rank them by.
+
+What the first run taught, and what changed:
+
+| Failure | Cause | Change |
+| --- | --- | --- |
+| "Level the tilted bar" rotated by a guessed angle | The outline did not say the bar was turned | The outline now says "turned 20 degrees clockwise" |
+| A place and coordinates sent together to `move_to` were refused | Tool was strict | The place wins |
+| "Bottom left corner" placed at y = sheet height, off the sheet | Models reached for coordinates | The description steers corners to named places |
+| After a rename, the old name was used | Result did not say so | The result names the new name and uid |
+| Two requests marked failed that were right | The checks were too strict | Checks now look at the rendered picture |
+
+The one remaining failure: asked to "make this green" with a group selected,
+qwen set the group's fill, which changes nothing when its members have their
+own fills. The tool's reply now says so and names the members.
+
+Limits of this probe: one synthetic document with six layers, each request run
+once, no thinking mode, and no request that needs seeing the picture. The
+first-run column is the fairer guide to a request it has not been tuned on.

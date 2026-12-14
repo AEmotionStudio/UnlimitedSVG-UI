@@ -35,6 +35,12 @@ export const api = {
   ops: (id, ops, label) => request("POST", `${job(id)}/ops`, { ops, label }),
   undo: id => request("POST", `${job(id)}/undo`),
   redo: id => request("POST", `${job(id)}/redo`),
+  assistant: () => request("GET", "/api/assistant"),
+  conversation: id => request("GET", `${job(id)}/assistant`),
+  ask: (id, body) => request("POST", `${job(id)}/assistant`, body),
+  stopAssistant: () => request("POST", "/api/assistant/stop"),
+  forget: id => request("DELETE", `${job(id)}/assistant`),
+  select: (id, uids) => request("POST", `${job(id)}/selection`, { uids }),
   async resultText(id) {
     const response = await fetch(`${job(id)}/result.svg`);
     if (!response.ok) throw new Error("The SVG could not be read.");

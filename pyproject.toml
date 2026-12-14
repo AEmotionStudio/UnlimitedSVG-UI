@@ -13,6 +13,7 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "python-multipart",
+    "mcp",
 ]
 
 [project.scripts]

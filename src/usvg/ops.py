@@ -30,6 +30,7 @@ _TRANSLATE = re.compile(r"^\s*translate\(\s*([-+0-9.eE]+)(?:[\s,]+([-+0-9.eE]+))
 # A group carrying one of these cannot be dissolved without changing the picture.
 _GROUP_ONLY = ("clip-path", "mask", "filter", "opacity")
 ORDERS = ("front", "forward", "backward", "back")
+SHAPES = ("rectangle", "ellipse", "line", "text")
 
 
 def _number(value):
@@ -142,7 +143,8 @@ class Document:
             node = {"uid": element.get(UID), "tag": tag, "id": element.get("id"),
                     "fill": paint["fill"], "stroke": paint["stroke"],
                     "hidden": element.get("display") == "none",
-                    "stroke_width": element.get("stroke-width"), "opacity": element.get("opacity")}
+                    "stroke_width": element.get("stroke-width"), "opacity": element.get("opacity"),
+                    "transform": element.get("transform")}
             if tag in TEXT_TAGS:
                 node["text"] = "".join(element.itertext()).strip()
                 node["editable"] = len(element) == 0
@@ -462,11 +464,75 @@ class Document:
         self.created.append(twin.get(UID))
         return undo
 
+    def op_add(self, shape, x=0, y=0, width=None, height=None, x2=None, y2=None, text=None, size=None,
+               fill=None, stroke=None, stroke_width=None, name=None, parent=None):
+        """Add a rectangle, ellipse, line or piece of text, drawn over what is already there.
+
+        A rectangle or ellipse fills the box (x, y, width, height). A line runs from (x, y) to
+        (x2, y2). Text starts at x with its baseline at y, `size` units tall.
+        """
+        if shape not in SHAPES:
+            raise OperationError(f"A shape to add is one of: {', '.join(SHAPES)}.")
+        container = self.root if parent is None else self.find(parent)
+        if container is not self.root and _local(container.tag) != "g":
+            raise OperationError("New shapes go in the document or in a group.")
+        if name is not None:
+            if not (isinstance(name, str) and _NAME.match(name)):
+                raise OperationError("A name starts with a letter and uses letters, digits, '-', '_' or '.'.")
+            if any(other.get("id") == name for other in self.root.iter()):
+                raise OperationError(f"Another element is already named {name}.")
+        x, y = _finite(x, y)
+        attributes = {}
+        if shape in ("rectangle", "ellipse"):
+            if width is None or height is None:
+                raise OperationError(f"A {shape} needs a width and a height.")
+            width, height = _finite(width, height)
+            if width <= 0 or height <= 0:
+                raise OperationError("Width and height must be more than 0.")
+            if shape == "rectangle":
+                tag, attributes = "rect", {"x": x, "y": y, "width": width, "height": height}
+            else:
+                tag, attributes = "ellipse", {"cx": x + width / 2, "cy": y + height / 2, "rx": width / 2, "ry": height / 2}
+            attributes["fill"] = _check_colour(fill if fill is not None else "#000000")
+        elif shape == "line":
+            if x2 is None or y2 is None:
+                raise OperationError("A line needs x2 and y2, the point where it ends.")
+            x2, y2 = _finite(x2, y2)
+            tag, attributes = "line", {"x1": x, "y1": y, "x2": x2, "y2": y2}
+            stroke = stroke if stroke is not None else "#000000"
+            stroke_width = stroke_width if stroke_width is not None else 2
+        else:
+            if not isinstance(text, str) or not text.strip():
+                raise OperationError("Text to add needs its wording in 'text'.")
+            size, = _finite(32 if size is None else size)
+            if size <= 0:
+                raise OperationError("The text size must be more than 0.")
+            tag, attributes = "text", {"x": x, "y": y, "font-size": size, "font-family": "sans-serif"}
+            attributes["fill"] = _check_colour(fill if fill is not None else "#000000")
+        if stroke is not None:
+            attributes["stroke"] = _check_colour(stroke)
+        if stroke_width is not None:
+            stroke_width, = _finite(stroke_width)
+            if stroke_width < 0:
+                raise OperationError("A stroke width cannot be negative.")
+            attributes["stroke-width"] = stroke_width
+        element = ElementTree.Element(f"{{{SVG_NS}}}{tag}",
+                                      {key: value if isinstance(value, str) else _number(value)
+                                       for key, value in attributes.items()})
+        if name:
+            element.set("id", name)
+        if shape == "text":
+            element.text = text
+        self._stamp(element)
+        container.append(element)
+        self.created.append(element.get(UID))
+        return [{"op": "remove", "uid": element.get(UID)}]
+
     # ---- applying ---------------------------------------------------------
 
     PUBLIC = ("set_fill", "set_stroke", "set_stroke_width", "set_opacity", "replace_colour", "set_text",
               "rename", "set_visible", "remove", "transform", "move", "scale", "rotate",
-              "reorder", "group", "ungroup", "duplicate")
+              "reorder", "group", "ungroup", "duplicate", "add")
     INTERNAL = ("_set_attribute", "_insert", "_replace")
 
     def apply(self, operations, internal=False):
@@ -506,6 +572,15 @@ class History:
     def apply(self, document, operations, label=""):
         self.undo_stack.append({"label": label, "undo": document.apply(operations)})
         self.redo_stack.clear()
+
+    def merge(self, count, label):
+        """Make the last `count` steps one step, so a single undo takes them all back."""
+        count = min(count, len(self.undo_stack))
+        if count < 1:
+            return
+        steps = self.undo_stack[-count:]
+        del self.undo_stack[-count:]
+        self.undo_stack.append({"label": label, "undo": [operation for step in reversed(steps) for operation in step["undo"]]})
 
     def undo(self, document):
         if not self.undo_stack:

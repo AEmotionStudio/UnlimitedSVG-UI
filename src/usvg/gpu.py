@@ -1,0 +1,223 @@
+"""Sharing the graphics card between the conversion model and the assistant's model.
+
+The conversion model holds about 10 GB of a 12 GB card, and an Ollama model
+that fits the card needs 6 to 8 GB, so they take turns. `Card` knows who has
+the card, and hands it over when asked:
+
+  - before a conversion, it unloads the assistant's model and starts the
+    conversion model if it is not running;
+  - before the assistant works, it stops the conversion model.
+
+It only ever stops what it started itself. With a conversion model started by
+hand (`usvg engine` in another terminal) it leaves that alone and says so.
+Other programs on the card are never touched; if they leave too little room,
+the message names them.
+"""
+
+import contextlib
+import os
+import signal
+import subprocess
+import threading
+import time
+
+NEEDED_MIB = 9000         # free graphics memory the conversion model needs to start
+START_TIMEOUT = 600       # seconds to wait for the conversion model to come up
+STOP_TIMEOUT = 30         # seconds to wait for it to go away
+
+
+class CardError(RuntimeError):
+    """The card could not be handed over. The message is shown to the user."""
+
+
+def _smi(*query):
+    try:
+        done = subprocess.run(["nvidia-smi", *query, "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10)
+        return [line.strip() for line in done.stdout.splitlines() if line.strip()] if done.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def free_mib():
+    """Free graphics memory in MiB, or None if it cannot be read."""
+    lines = _smi("--query-gpu=memory.free")
+    try:
+        return int(lines[0]) if lines else None
+    except ValueError:
+        return None
+
+
+def total_mib():
+    lines = _smi("--query-gpu=memory.total")
+    try:
+        return int(lines[0]) if lines else None
+    except ValueError:
+        return None
+
+
+def users():
+    """Programs using the card, largest first: ['python (9296 MiB)', ...]."""
+    found = []
+    for line in _smi("--query-compute-apps=used_memory,name") or []:
+        used, _, name = line.partition(",")
+        try:
+            found.append((int(used), os.path.basename(name.strip().split(" ")[0]) or "a program"))
+        except ValueError:
+            continue
+    return [f"{name} ({used} MiB)" for used, name in sorted(found, reverse=True)]
+
+
+class EngineProcess:
+    """The conversion model's server, started in its own process group so all of it can be stopped."""
+
+    def __init__(self, command, log_path):
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        self.log_path = log_path
+        with open(log_path, "ab") as log:
+            self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                            start_new_session=True)
+
+    def poll(self):
+        return self.process.poll()
+
+    def _signal(self, number):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(self.process.pid, number)
+
+    def stop(self, timeout=STOP_TIMEOUT):
+        self._signal(signal.SIGTERM)
+        try:
+            self.process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            self._signal(signal.SIGKILL)
+            self.process.wait(10)
+
+
+class Card:
+    def __init__(self, healthy, launch=None, unload=lambda name: None, on_change=lambda: None,
+                 free=free_mib, who=users, needed=NEEDED_MIB, poll=0.5):
+        """healthy(): is the conversion model answering. launch(): start it, returning something with
+        poll() and stop(); None means usvg does not manage it. unload(name): drop an Ollama model."""
+        self.healthy, self.launch, self.unload, self.on_change = healthy, launch, unload, on_change
+        self.free, self.who, self.needed, self.poll = free, who, needed, poll
+        self.managed = launch is not None
+        self._engine = None               # the conversion model's process, if this object started it
+        self._model = None                # the Ollama model the assistant last used
+        self._busy = None                 # what is happening now, in words, while switching
+        self._note = None                 # the last thing that went wrong
+        self._use = threading.Lock()      # held while a conversion or an assistant request is running
+
+    # ---- reporting --------------------------------------------------------
+
+    def status(self):
+        converting = self.healthy()
+        return {"holder": "conversion" if converting else "assistant" if self._model else "nothing",
+                "model": None if converting else self._model, "managed": self.managed,
+                "busy": self._busy, "note": self._note}
+
+    def can_convert(self):
+        return self.managed or self.healthy()
+
+    def _say(self, text, report=None):
+        self._busy = text
+        if report and text:
+            report(text)
+        self.on_change()
+
+    # ---- handing over -----------------------------------------------------
+
+    @contextlib.contextmanager
+    def conversion(self, report=None):
+        """Hold the card for a conversion, loading the conversion model first if needed."""
+        with self._use:
+            try:
+                self._load_engine(report)
+            finally:
+                self._say(None)
+            yield
+
+    @contextlib.contextmanager
+    def assistant(self, model, report=None):
+        """Hold the card for the assistant, unloading the conversion model first if needed."""
+        with self._use:
+            try:
+                if self.healthy():
+                    if self._engine is None:
+                        raise CardError("The conversion model was started outside usvg, so usvg will not unload it. "
+                                        "Stop it yourself, or start usvg with ./start.sh, then ask again.")
+                    self._say("Unloading the conversion model to make room for the assistant.", report)
+                    self._stop_engine()
+                if self._model and self._model != model:
+                    self.unload(self._model)
+                self._model, self._note = model, None
+                self._say(f"Loading {model}.", report)
+            finally:
+                self._say(None)
+            yield
+
+    def _load_engine(self, report):
+        if self.healthy():
+            return
+        if not self.managed:
+            raise CardError("The model server is not running. Start it with: usvg engine")
+        if self._engine is not None and self._engine.poll() is not None:
+            self._engine = None
+        if self._engine is None:
+            if self._model:
+                self._say("Unloading the assistant to make room for the conversion model.", report)
+                self.unload(self._model)
+                self._model = None
+            deadline = time.monotonic() + 20
+            while (free := self.free()) is not None and free < self.needed and time.monotonic() < deadline:
+                time.sleep(self.poll)
+            if free is not None and free < self.needed:
+                using = self.who()
+                self._note = (f"Only {free} MiB of graphics memory is free and the conversion model needs about {self.needed}."
+                              + (f" In use by: {', '.join(using[:4])}." if using else "")
+                              + " Close what is using it and try again.")
+                raise CardError(self._note)
+            self._say("Loading the conversion model. This takes about a minute.", report)
+            try:
+                self._engine = self.launch()
+            except OSError as error:
+                self._note = f"The conversion model could not be started: {error}"
+                raise CardError(self._note) from error
+        deadline = time.monotonic() + START_TIMEOUT
+        while not self.healthy():
+            if self._engine.poll() is not None:
+                self._engine = None
+                self._note = "The conversion model stopped while starting. See its log in ~/.local/state/usvg/engine.log."
+                raise CardError(self._note)
+            if time.monotonic() > deadline:
+                self._note = "The conversion model was not ready after 10 minutes."
+                raise CardError(self._note)
+            time.sleep(self.poll)
+        self._note = None
+
+    def _stop_engine(self):
+        engine, self._engine = self._engine, None
+        if engine is not None:
+            engine.stop()
+        deadline = time.monotonic() + 15           # the driver takes a moment to give the memory back
+        while self.healthy() and time.monotonic() < deadline:
+            time.sleep(self.poll)
+
+    def warm(self):
+        """Load the conversion model in the background at start-up, if usvg manages it."""
+        if not self.managed:
+            return
+
+        def load():
+            try:
+                with self.conversion():
+                    pass
+            except CardError:
+                pass
+            self.on_change()
+        threading.Thread(target=load, daemon=True, name="usvg-engine-start").start()
+
+    def shutdown(self):
+        """Stop the conversion model if this object started it."""
+        engine, self._engine = self._engine, None
+        if engine is not None:
+            engine.stop()

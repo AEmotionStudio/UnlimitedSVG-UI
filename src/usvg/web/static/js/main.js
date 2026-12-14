@@ -9,6 +9,7 @@ import { initInspector } from "./inspector.js";
 import { initRail } from "./rail.js";
 import { initStrip } from "./strip.js";
 import { initEditor } from "./editor.js";
+import { initAssistant } from "./assistant.js";
 
 let noticeTimer;
 export function notice(text, isError = false) {
@@ -137,6 +138,8 @@ export async function removeSelected() {
 // ---- server events ------------------------------------------------------
 
 function onServerEvent(event) {
+  if (event.type === "assistant") { state.lastAssistant = event; emit("assistant"); return; }
+  if (event.type === "card") { renderCard(event.card); return; }
   if (event.type === "preview") {
     state.live.set(event.job, event);
     if (event.job === state.selected) emit("live");
@@ -183,14 +186,31 @@ async function refresh() {
   else { emit("job"); emit("doc"); }
 }
 
+// Who has the graphics card: the conversion model, the assistant's model, or neither.
+function renderCard(card) {
+  const box = $("engine"), text = box.lastElementChild;
+  state.card = card;
+  box.title = card.note || "";
+  if (card.busy) { box.className = "engine busy"; text.textContent = card.busy; }
+  else if (card.holder === "conversion") { box.className = "engine up"; text.textContent = "Conversion model loaded"; }
+  else if (card.holder === "assistant") { box.className = "engine up"; text.textContent = `Assistant loaded (${card.model.split("/").pop()})`; }
+  else if (card.managed) {
+    box.className = "engine " + (card.note ? "down" : "idle");
+    text.textContent = card.note || "No model loaded. The conversion model loads when you add an image.";
+  } else {
+    box.className = "engine down";
+    text.replaceChildren("Model server not running. Start it with ");
+    const code = document.createElement("code"); code.textContent = "usvg engine"; text.append(code);
+  }
+  emit("card");
+}
+
 async function checkEngine() {
   const box = $("engine"), text = box.lastElementChild;
   try {
     const health = await api.health();
     state.grid = health.grid;
-    box.className = "engine " + (health.engine ? "up" : "down");
-    text.replaceChildren(health.engine ? "Model server ready" : "Model server not running. Start it with ");
-    if (!health.engine) { const code = document.createElement("code"); code.textContent = "usvg engine"; text.append(code); }
+    renderCard(health.card);
   } catch {
     box.className = "engine down";
     text.textContent = "This page lost its connection to usvg.";
@@ -253,6 +273,7 @@ initInspector();
 initRail();
 initStrip();
 initEditor();
+initAssistant();
 on("doc", () => {
   $("undo").disabled = !(state.doc && state.doc.undo);
   $("redo").disabled = !(state.doc && state.doc.redo);

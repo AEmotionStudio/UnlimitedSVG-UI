@@ -25,7 +25,7 @@ function setTab(name) {
 function renderVisibility() {
   const hasDoc = !!state.doc, meta = selectedMeta();
   const writing = !hasDoc && !!meta && isBusy(meta);
-  for (const name of ["layers", "colours", "text", "code"])
+  for (const name of ["layers", "colours", "text", "code", "assistant"])
     $(`panel-${name}`).hidden = name !== tab || !(hasDoc || (name === "code" && writing));
   const hint = $("inspector-empty");
   hint.hidden = hasDoc || (tab === "code" && writing);
@@ -227,7 +227,7 @@ export function initInspector() {
   on("select", () => { renderSelection(); revealInTree(); revealInCode(); });
   let saved = null;
   try { saved = localStorage.getItem("usvg-tab"); } catch {}
-  setTab(["layers", "colours", "text", "code"].includes(saved) ? saved : "layers");
+  setTab(["layers", "colours", "text", "code", "assistant"].includes(saved) ? saved : "layers");
 }
 
 // Forget opened layers that no longer exist, so the set does not grow for ever.

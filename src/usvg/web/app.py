@@ -6,6 +6,7 @@ Conversions are kept on disk by store.Store. Edits go through ops.Document, so
 the page, and later an agent, change a document the same way.
 """
 
+import contextlib
 import io
 import json
 import queue
@@ -19,9 +20,11 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
+from .. import agent, tools
 from ..clean import clean as clean_svg
 from ..convert import TEMPERATURES, acceptable, pick_best, rank, run_attempt, warnings_for
 from ..engine import Engine, EngineError
+from ..gpu import Card, CardError, total_mib
 from ..ops import Document, History, OperationError
 from ..prepare import flatten_alpha
 from ..repair import repair_svg
@@ -96,11 +99,17 @@ class Live:
 
 
 class Workspace:
-    def __init__(self, store, make_engine):
+    def __init__(self, store, make_engine, card=None, ollama=None):
         self.store, self.make_engine = store, make_engine
         self.hub = Hub()
+        self.ollama = ollama or agent.Ollama()
+        self.card = card or Card(lambda: make_engine().healthy())
+        self.card.unload, self.card.on_change = self.ollama.unload, self.announce_card
+        self.assisting = None             # {"job", "stop"} while the assistant is working
+        self._assist_guard = threading.Lock()
         self.live = {}                    # job id -> Live, while that job is generating
         self.cancelled = set()            # job ids cancelled while still waiting in the queue
+        self.selection = {}               # job id -> uids selected in the page, for tools that ask
         self.tasks = queue.Queue()
         self._locks = {}
         self._locks_guard = threading.Lock()
@@ -113,6 +122,9 @@ class Workspace:
     def lock(self, job_id):
         with self._locks_guard:
             return self._locks.setdefault(job_id, threading.Lock())
+
+    def announce_card(self):
+        self.hub.publish({"type": "card", "card": self.card.status()})
 
     def announce(self, job_id, kind="job"):
         try:
@@ -132,9 +144,17 @@ class Workspace:
                     self.store.update(job_id, state="done" if meta["chosen"] is not None else "cancelled",
                                       message="Cancelled before it started.")
                 else:
-                    self._run(job_id, TEMPERATURES if kind == "convert" else (temperature,), retry=kind == "retry")
+                    def waiting(text, job_id=job_id):
+                        self.store.update(job_id, message=text)
+                        self.announce(job_id)
+                    with self.card.conversion(waiting):       # waits for the assistant, loads the model if needed
+                        self._run(job_id, TEMPERATURES if kind == "convert" else (temperature,), retry=kind == "retry")
             except KeyError:
                 pass                      # deleted while waiting
+            except CardError as error:
+                with contextlib.suppress(KeyError):
+                    meta = self.store.meta(job_id)
+                    self.store.update(job_id, state="done" if meta["chosen"] is not None else "failed", message=str(error))
             except Exception as error:    # report anything to the page instead of stopping the worker
                 try:
                     self.store.update(job_id, state="failed", message=f"Conversion failed: {error}")
@@ -229,6 +249,115 @@ class Workspace:
         with self.lock(job_id):
             return self.open(job_id)[0].to_svg(export=True)
 
+    # ---- used by the routes and by the tools --------------------------------
+
+    def meta(self, job_id):
+        try:
+            return self.store.meta(job_id)
+        except KeyError:
+            raise HTTPException(404, "This conversion no longer exists.")
+
+    def finished(self, job_id):
+        meta = self.meta(job_id)
+        if meta["chosen"] is None:
+            raise HTTPException(409, "This conversion has no SVG.")
+        return meta
+
+    def idle(self, job_id):
+        meta = self.meta(job_id)
+        if meta["state"] in BUSY:
+            raise HTTPException(409, "This conversion is still running. Cancel it or wait for it to finish.")
+        return meta
+
+    def view(self, job_id):
+        """The document as it is now, for reading."""
+        self.finished(job_id)
+        with self.lock(job_id):
+            return self.open(job_id)[0]
+
+    def edit(self, job_id, change):
+        """Run change(document, history), save, and tell every open page. Returns the described document."""
+        self.finished(job_id)
+        self.idle(job_id)
+        with self.lock(job_id):
+            document, history = self.open(job_id)
+            try:
+                change(document, history)
+            except OperationError as error:
+                raise HTTPException(400, str(error))
+            self.save(job_id, document, history)
+            described = self.describe(document, history)
+        self.announce(job_id, "document")
+        return described
+
+    def check(self, job_id):
+        """Compare the document as it is now with the image, and record the outcome."""
+        meta = self.finished(job_id)
+        score = compare(self.export_svg(job_id), self.store.image(job_id))
+        status = meta["attempts"][meta["chosen"]]["status"]
+        self.store.update(job_id, ssim=score.ssim, flagged_cells=score.flagged,
+                          warnings=warnings_for(status, score.ssim, len(score.flagged)))
+        self.announce(job_id)
+        return self.store.meta(job_id)
+
+    # ---- the assistant ------------------------------------------------------
+
+    def conversation(self, job_id):
+        text = self.store.read(job_id, "assistant.json")
+        return json.loads(text) if text else []
+
+    def assist(self, job_id, request, model, selection=(), think=False):
+        """Start the assistant on a document. Returns at once; progress goes out as events."""
+        self.finished(job_id)
+        self.idle(job_id)
+        if any(meta["state"] in BUSY for meta in self.store.list()):
+            raise HTTPException(409, "A conversion is running. The assistant can start when it has finished.")
+        with self._assist_guard:
+            if self.assisting:
+                raise HTTPException(409, "The assistant is already working. Stop it or wait for it to finish.")
+            stop = threading.Event()
+            self.assisting = {"job": job_id, "stop": stop, "request": request}
+        threading.Thread(target=self._assist, args=(job_id, request, model, list(selection), think, stop),
+                         daemon=True, name="usvg-assistant").start()
+
+    def _assist(self, job_id, request, model, selection, think, stop):
+        def tell(event):
+            self.hub.publish({"type": "assistant", "job": job_id, "event": event})
+
+        started = time.time()
+        turn = {"request": request, "model": model, "answer": "", "steps": [], "error": None, "stopped": False, "changes": 0}
+        tell({"kind": "start", "request": request, "model": model})
+        try:
+            with self.card.assistant(model, lambda text: tell({"kind": "status", "text": text})):
+                tell({"kind": "status", "text": "Thinking."})
+                known = {node["uid"] for node, _, _ in tools._nodes(self.view(job_id).outline())}
+                session = tools.Session(self, job_id, [uid for uid in selection if uid in known])
+                turn.update(agent.run(session, request, model, self.ollama, on_event=tell, should_stop=stop.is_set,
+                                      earlier=self.conversation(job_id), think=think))
+        except (CardError, HTTPException) as error:
+            turn["error"] = str(getattr(error, "detail", error))
+        except Exception as error:            # tell the page rather than leave it waiting
+            turn["error"] = f"The assistant failed: {error}"
+        finally:
+            turn["seconds"] = round(time.time() - started, 1)
+            with contextlib.suppress(KeyError, OSError):
+                self.store.write(job_id, "assistant.json", json.dumps((self.conversation(job_id) + [turn])[-40:]))
+            with self._assist_guard:
+                self.assisting = None
+            tell({"kind": "done", "turn": turn})
+            self.announce_card()
+
+    def add_image(self, name, image):
+        """Queue an image for conversion. Returns its record."""
+        if not self.card.can_convert():
+            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+        meta = self.store.create(name, image)
+        self.tasks.put(("convert", meta["id"], None))
+        for removed in self.store.prune(keep={meta["id"]}):
+            self.hub.publish({"type": "deleted", "job": removed})
+        self.announce(meta["id"])
+        return meta
+
 
 def _read_image(data):
     try:
@@ -239,12 +368,27 @@ def _read_image(data):
         return None
 
 
-def create_app(engine_url, store=None, make_engine=None):
-    app = FastAPI(title="usvg", docs_url=None, redoc_url=None, openapi_url=None)
+def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None):
+    from .mcp_server import build as build_mcp
+
     make_engine = make_engine or (lambda: Engine(engine_url))
-    space = Workspace(store or Store(), make_engine)
+    space = Workspace(store or Store(), make_engine, card, ollama)
     store = space.store
+    mcp_server, mcp_routes = build_mcp(space)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app):
+        space.card.warm()
+        try:
+            async with mcp_server.session_manager.run():
+                yield
+        finally:
+            space.card.shutdown()
+
+    app = FastAPI(title="usvg", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.workspace = space
+    app.state.mcp = mcp_server
+    app.router.routes.extend(mcp_routes)        # /mcp: the same tools for any MCP client
 
     @app.middleware("http")
     async def harden(request, call_next):
@@ -254,23 +398,7 @@ def create_app(engine_url, store=None, make_engine=None):
         response.headers.setdefault("Cache-Control", "no-store")
         return response
 
-    def meta_or_404(job_id):
-        try:
-            return store.meta(job_id)
-        except KeyError:
-            raise HTTPException(404, "This conversion no longer exists.")
-
-    def finished(job_id):
-        meta = meta_or_404(job_id)
-        if meta["chosen"] is None:
-            raise HTTPException(409, "This conversion has no SVG.")
-        return meta
-
-    def idle(job_id):
-        meta = meta_or_404(job_id)
-        if meta["state"] in BUSY:
-            raise HTTPException(409, "This conversion is still running. Cancel it or wait for it to finish.")
-        return meta
+    meta_or_404, finished, idle, edit = space.meta, space.finished, space.idle, space.edit
 
     def download(content, media_type, filename=None):
         headers = {"Content-Disposition": f'attachment; filename="{filename}"'} if filename else {}
@@ -289,8 +417,9 @@ def create_app(engine_url, store=None, make_engine=None):
 
     @app.get("/api/health")
     def health():
-        return {"engine": make_engine().healthy(), "engine_url": engine_url, "grid": GRID,
-                "temperatures": list(TEMPERATURES)}
+        card = space.card.status()
+        return {"engine": card["holder"] == "conversion", "engine_url": engine_url, "grid": GRID,
+                "temperatures": list(TEMPERATURES), "card": card}
 
     @app.get("/api/events")
     def events():
@@ -319,7 +448,7 @@ def create_app(engine_url, store=None, make_engine=None):
     async def add_jobs(files: list[UploadFile]):
         if len(files) > MAX_FILES:
             raise HTTPException(413, f"Add at most {MAX_FILES} images at a time.")
-        if not make_engine().healthy():
+        if not space.card.can_convert():
             raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
         added, refused = [], []
         for file in files:
@@ -381,7 +510,7 @@ def create_app(engine_url, store=None, make_engine=None):
         temperature = payload.get("temperature", 0.5)
         if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 1.5:
             raise HTTPException(400, "Temperature must be between 0 and 1.5.")
-        if not make_engine().healthy():
+        if not space.card.can_convert():
             raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
         store.update(job_id, state="queued", message=None)
         space.tasks.put(("retry", job_id, float(temperature)))
@@ -469,19 +598,11 @@ def create_app(engine_url, store=None, make_engine=None):
         with space.lock(job_id):
             return space.describe(*space.open(job_id))
 
-    def edit(job_id, change):
-        finished(job_id)
-        idle(job_id)
-        with space.lock(job_id):
-            document, history = space.open(job_id)
-            try:
-                change(document, history)
-            except OperationError as error:
-                raise HTTPException(400, str(error))
-            space.save(job_id, document, history)
-            described = space.describe(document, history)
-        space.announce(job_id, "document")
-        return described
+    def by_hand(job_id, change):
+        """An edit from the page. Held off while the assistant is working on the same document."""
+        if space.assisting and space.assisting["job"] == job_id:
+            raise HTTPException(409, "The assistant is working on this document. Stop it or wait for it to finish.")
+        return edit(job_id, change)
 
     @app.post("/api/jobs/{job_id}/ops")
     def apply_operations(job_id: str, payload: dict = Body(...)):
@@ -489,25 +610,80 @@ def create_app(engine_url, store=None, make_engine=None):
         if not isinstance(operations, list) or not operations or len(operations) > 500:
             raise HTTPException(400, "Send between 1 and 500 operations.")
         label = str(payload.get("label") or "Edit")[:80]
-        return edit(job_id, lambda document, history: history.apply(document, operations, label))
+        return by_hand(job_id, lambda document, history: history.apply(document, operations, label))
 
     @app.post("/api/jobs/{job_id}/undo")
     def undo(job_id: str):
-        return edit(job_id, lambda document, history: history.undo(document))
+        return by_hand(job_id, lambda document, history: history.undo(document))
 
     @app.post("/api/jobs/{job_id}/redo")
     def redo(job_id: str):
-        return edit(job_id, lambda document, history: history.redo(document))
+        return by_hand(job_id, lambda document, history: history.redo(document))
+
+    # ---- the assistant ------------------------------------------------------
+
+    @app.get("/api/assistant")
+    def assistant_state():
+        """The models Ollama has, which one to use, and whether a request is running."""
+        try:
+            models, problem = space.ollama.models(), None
+        except agent.OllamaError as error:
+            models, problem = [], str(error)
+        room = total_mib()
+        for model in models:
+            model["fits"] = room is None or model["size"] / 2**20 + 1500 < room
+        preferred = [model["name"] for model in models if model["name"] in agent.PREFERRED] \
+            or [model["name"] for model in models if model["fits"]] or [model["name"] for model in models]
+        preferred.sort(key=lambda name: agent.PREFERRED.index(name) if name in agent.PREFERRED else 99)
+        return {"models": models, "default": preferred[0] if preferred else None, "problem": problem,
+                "running": space.assisting["job"] if space.assisting else None, "card": space.card.status()}
+
+    @app.get("/api/jobs/{job_id}/assistant")
+    def assistant_conversation(job_id: str):
+        meta_or_404(job_id)
+        running = space.assisting if space.assisting and space.assisting["job"] == job_id else None
+        return {"turns": space.conversation(job_id), "running": running["request"] if running else None}
+
+    @app.post("/api/jobs/{job_id}/assistant")
+    def assistant_start(job_id: str, payload: dict = Body(...)):
+        request, model = payload.get("request"), payload.get("model")
+        if not isinstance(request, str) or not request.strip() or len(request) > 2000:
+            raise HTTPException(400, "Say what to change, in up to 2000 characters.")
+        if not isinstance(model, str) or not model or len(model) > 200:
+            raise HTTPException(400, "Choose a model.")
+        selection = payload.get("selection") or []
+        if not isinstance(selection, list) or not all(isinstance(uid, str) for uid in selection):
+            raise HTTPException(400, "The selection is a list of uids.")
+        space.assist(job_id, request.strip(), model, selection[:50], think=payload.get("think") is True)
+        return {"started": job_id}
+
+    @app.post("/api/assistant/stop")
+    def assistant_stop():
+        if not space.assisting:
+            raise HTTPException(409, "The assistant is not working.")
+        space.assisting["stop"].set()
+        return {"stopping": space.assisting["job"]}
+
+    @app.delete("/api/jobs/{job_id}/assistant")
+    def assistant_forget(job_id: str):
+        meta_or_404(job_id)
+        if space.assisting and space.assisting["job"] == job_id:
+            raise HTTPException(409, "The assistant is working on this document.")
+        store.remove(job_id, "assistant.json")
+        return {"forgotten": job_id}
+
+    @app.post("/api/jobs/{job_id}/selection")
+    def remember_selection(job_id: str, payload: dict = Body(...)):
+        """What is selected in the page, so a tool that asks (through MCP) can be told."""
+        meta_or_404(job_id)
+        uids = payload.get("uids")
+        if not isinstance(uids, list) or not all(isinstance(uid, str) and len(uid) < 20 for uid in uids):
+            raise HTTPException(400, "The selection is a list of uids.")
+        space.selection[job_id] = uids[:200]
+        return {"selected": len(space.selection[job_id])}
 
     @app.post("/api/jobs/{job_id}/check")
     def check(job_id: str):
-        """Compare the document as it is now with the image, and record the outcome."""
-        meta = finished(job_id)
-        score = compare(space.export_svg(job_id), store.image(job_id))
-        status = meta["attempts"][meta["chosen"]]["status"]
-        store.update(job_id, ssim=score.ssim, flagged_cells=score.flagged,
-                     warnings=warnings_for(status, score.ssim, len(score.flagged)))
-        space.announce(job_id)
-        return store.meta(job_id)
+        return space.check(job_id)
 
     return app

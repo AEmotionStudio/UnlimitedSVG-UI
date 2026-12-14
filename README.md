@@ -35,9 +35,9 @@ You need an NVIDIA GPU with 12 GB of memory and nothing else using most of it.
 
 ## Use
 
-The quick way is `./start.sh`: it starts the model server, waits until it is
-ready, starts the web page and opens it in your browser. Ctrl+C stops all of
-it.
+The quick way is `./start.sh`: it starts the workspace, which loads the model
+server in the background (about a minute), and opens it in your browser.
+Ctrl+C stops all of it.
 
 To run the parts yourself, start the model server in one terminal. It is ready after about two minutes
 and stays up until you stop it with Ctrl+C.
@@ -90,6 +90,7 @@ Differences.
 | --- | --- |
 | Select | Click a layer. Shift+click adds or removes one. Ctrl+A selects all |
 | Select a shape inside a layer | Double-click it, or Ctrl+click |
+| Add a rectangle, ellipse, line or text | The Add menu above the canvas; it appears in the middle of the sheet |
 | Move | Drag the selection (Shift keeps it to one axis), or use the arrow keys (Shift moves 10 units) |
 | Resize | Drag a handle on the selection box; Shift on a corner keeps the proportions |
 | Rotate | Drag the round handle above the box; Shift turns in 15° steps |
@@ -115,12 +116,76 @@ again.
 There is no pen tool, no editing of a path's points and no combining of
 shapes.
 
+**Ask the assistant.** The Assistant tab hands the editor to a language model
+running on your computer through [Ollama](https://ollama.com). Type what you
+want ("make the title bigger and move the logo to the top right") and it
+makes the changes with the same tools you use, one at a time, while you watch
+the canvas. Select something first and "this" means your selection. Each
+request is one undo step, and Stop ends it at once. More under
+[Assistant and MCP](#assistant-and-mcp).
+
 **Export.** Download the SVG, a PNG at the width you choose, or every finished
 conversion as a zip.
 
 Conversions are stored in `~/.local/share/usvg/history` (set `USVG_HOME` to
 move it), up to 100, oldest removed first. "Clear history" in the page deletes
 them.
+
+### Assistant and MCP
+
+Both are a thin layer over the editor's own operations, so a change made by a
+model is saved, undoable and shown in the page like one made by hand.
+
+**The assistant** needs Ollama running and a model that supports tool calls.
+Pick the model in the Assistant tab; ones too big for the GPU are marked and
+will be slow. On 18 fixed requests checked by code (recolour, reword, move to
+a corner, resize, align, level a tilted shape, add, duplicate, a request it
+should decline, a document that tries to give it orders), the three installed
+models that fit a 12 GB card passed 17 or 18 (14 or 15 before the tools
+were adjusted using those same requests). A request usually takes a few
+seconds once the model is loaded. Details in [bench/README.md](bench/README.md).
+
+It does well with requests about named layers, colours, wording and position.
+It is weaker at anything that needs judging the picture by eye, because it
+works from the outline, not from the image.
+
+The assistant can only edit the open document. It has no access to files,
+the network or a shell. Wording inside a converted image reaches the model and
+could try to steer it; the most it can do is make edits you can undo.
+
+**Sharing the GPU.** The conversion model uses about 10 GB of a 12 GB card, so
+it and the assistant's model take turns. When started with `./start.sh` (or
+`usvg serve --manage-engine`), the workspace does this itself:
+
+| You do | The workspace does |
+| --- | --- |
+| Ask the assistant something | Unloads the conversion model, then Ollama loads the assistant's model |
+| Add an image afterwards | Unloads the assistant's model and loads the conversion model again (about a minute), then converts |
+
+The top bar shows which one is loaded. The workspace only stops a model server
+it started. If you started one yourself with `usvg engine`, it leaves it alone
+and the assistant tells you so. Other programs on the GPU are never touched.
+
+**MCP server.** While the workspace runs, the same tools are available to any
+MCP client at `http://127.0.0.1:8765/mcp`. For Claude Code:
+
+```sh
+claude mcp add --transport http usvg http://127.0.0.1:8765/mcp
+```
+
+A client can convert an image file, list documents, read a document's
+outline (every layer with its name, colours, wording and position), make any
+edit the editor can, render a PNG to look at, check the result against the
+original image, and export the SVG. Edits appear in the page as they happen.
+The server answers only requests from this computer.
+
+| Tools | |
+| --- | --- |
+| Look | `list_documents`, `get_outline`, `find`, `get_selection`, `render`, `check_against_image` |
+| Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `set_text`, `rename` |
+| Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
+| Add and remove | `add`, `delete`, `hide`, `show` |
+| History and files | `undo`, `redo`, `convert_image`, `export_svg` |
 
 ### Command options
 
@@ -174,6 +239,11 @@ Differences mode in the workspace, shows where to look.
 - The workspace places the SVG in the page as live elements, so every SVG is
   first reduced to known drawing elements and attributes: scripts, event
   handlers and links to other sites are removed.
+- The assistant and MCP clients can only use the editing tools. Two of them
+  touch files, and only for an MCP client: `convert_image` reads an image file
+  you name, and `export_svg` writes a new `.svg` file and never replaces one.
+- The MCP server refuses requests whose `Host` or `Origin` is not this
+  computer, so a web page elsewhere cannot reach it through your browser.
 
 ## Development
 
@@ -182,6 +252,19 @@ uv run pytest                        # unit tests, no GPU needed
 python3 tests/mock_engine.py         # stand-in model server on port 10001
 uv run usvg --engine-url http://127.0.0.1:10001/v1 convert image.png
 ```
+
+To try the assistant and the GPU hand-over without a GPU, use the stand-ins for
+both models:
+
+```sh
+python3 tests/mock_ollama.py --script replies.json     # stand-in Ollama on port 11435
+USVG_OLLAMA_URL=http://127.0.0.1:11435 USVG_ENGINE_NEEDED_MIB=0 \
+USVG_ENGINE_COMMAND="python3 tests/mock_engine.py" \
+  uv run usvg --engine-url http://127.0.0.1:10001 serve --manage-engine
+```
+
+`bench/agent_probe.py` measures how well Ollama models drive the tools; see
+[bench/README.md](bench/README.md).
 
 To record the demo animation again, with the model server and `usvg serve`
 running (needs Chromium):

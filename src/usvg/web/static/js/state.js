@@ -2,7 +2,8 @@
 //
 // Events: "jobs" (the list changed), "job" (the selected conversion or its details changed),
 // "live" (a new preview for the selected conversion), "doc" (its document loaded, changed or went away),
-// "select" and "hover" (an element was picked or pointed at).
+// "select" and "hover" (an element was picked or pointed at), "assistant" (the assistant reported something),
+// "card" (who has the graphics card changed).
 
 export const state = {
   jobs: new Map(),      // id -> meta, as the server describes each conversion
@@ -14,6 +15,7 @@ export const state = {
   uids: [],             // every selected element
   mode: "slider",       // how the canvas compares image and SVG
   hoverUid: null,
+  assisting: null,      // id of the conversion the assistant is working on, if any
   grid: 8,
 };
 
@@ -25,7 +27,7 @@ export const selectedMeta = () => state.jobs.get(state.selected) || null;
 // "finishing" means generation is over and the result is being scored.
 export const isBusy = meta => !!meta && ["queued", "running", "finishing"].includes(meta.state);
 // Whether the document can be changed right now: it exists, nothing is running, and it is on show.
-export const canEdit = () => !!state.doc && !isBusy(selectedMeta()) && state.mode !== "diff";
+export const canEdit = () => !!state.doc && !isBusy(selectedMeta()) && state.mode !== "diff" && state.assisting !== state.selected;
 export const sortedJobs = () => [...state.jobs.values()].sort((a, b) => b.created - a.created);
 
 // Find a node of the document outline by uid, with the chain of its ancestors.

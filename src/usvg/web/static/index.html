@@ -14,7 +14,7 @@
   <button class="primary" id="add" type="button">Add images</button>
   <input id="file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
   <p class="notice" id="notice" role="status" aria-live="polite"></p>
-  <div class="engine" id="engine" role="status"><i></i><span>Checking the model server</span></div>
+  <div class="engine" id="engine" role="status"><i></i><span>Checking the models</span></div>
   <button id="theme" type="button">Dark</button>
 </header>
 
@@ -39,6 +39,13 @@
       </div>
       <label class="opacity" id="opacity-box" hidden>SVG opacity <input id="opacity" type="range" min="0" max="100" value="50"></label>
       <span class="spacer"></span>
+      <select id="add-shape" aria-label="Add a shape" title="Add a shape in the middle of the sheet" disabled>
+        <option value="">Add…</option>
+        <option value="rectangle">Rectangle</option>
+        <option value="ellipse">Ellipse</option>
+        <option value="line">Line</option>
+        <option value="text">Text</option>
+      </select>
       <button id="undo" type="button" disabled>Undo</button>
       <button id="redo" type="button" disabled>Redo</button>
       <span class="zoom">
@@ -129,6 +136,7 @@
       <button type="button" role="tab" data-tab="colours">Colours</button>
       <button type="button" role="tab" data-tab="text">Text</button>
       <button type="button" role="tab" data-tab="code">Code</button>
+      <button type="button" role="tab" data-tab="assistant">Assistant</button>
     </div>
     <div class="panel" id="panel-layers" role="tabpanel">
       <div class="selection" id="selection" hidden></div>
@@ -139,6 +147,20 @@
     <div class="panel code" id="panel-code" role="tabpanel" hidden>
       <button id="copy" type="button" hidden>Copy SVG</button>
       <pre id="code" tabindex="0"></pre>
+    </div>
+    <div class="panel assistant" id="panel-assistant" role="tabpanel" hidden>
+      <ol class="talk" id="talk" aria-live="polite"></ol>
+      <form class="ask" id="ask">
+        <textarea id="request" rows="3" aria-label="What to change"
+                  placeholder="Describe a change. For example: make the title bigger and move the logo to the top right"></textarea>
+        <div class="buttons">
+          <button class="primary" id="send" type="submit">Send</button>
+          <button id="stop" type="button" hidden>Stop</button>
+          <label class="inline">Model <select id="model"></select></label>
+        </div>
+        <p class="hint" id="ask-hint"></p>
+        <button class="link" id="forget" type="button" hidden>Clear this conversation</button>
+      </form>
     </div>
     <p class="hint" id="inspector-empty">The layers, colours and text of the SVG appear here once an image is converted.</p>
   </aside>

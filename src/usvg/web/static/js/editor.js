@@ -151,10 +151,26 @@ function selectAll() {
     .filter(node => node.tag !== "defs" && (node.id || "").toLowerCase() !== "background").map(node => node.uid));
 }
 
+// Add a shape in the middle of the sheet, a fifth of its width across. It can then be dragged into place.
+function addShape(shape) {
+  const svg = document.querySelector("#holder svg");
+  if (!shape || !svg || !canEdit()) return;
+  const view = svg.viewBox.baseVal, size = Math.round(view.width / 5);
+  const x = Math.round(view.x + (view.width - size) / 2), y = Math.round(view.y + (view.height - size) / 2);
+  const made = {
+    rectangle: { x, y, width: size, height: size, fill: "#8a94a6" },
+    ellipse: { x, y, width: size, height: size, fill: "#8a94a6" },
+    line: { x, y: y + size / 2, x2: x + size, y2: y + size / 2, stroke: "#1b2a4a", stroke_width: Math.max(1, Math.round(view.width / 250)) },
+    text: { x, y: y + size / 2, text: "Text", size: Math.round(view.width / 16), fill: "#1b2a4a" },
+  }[shape];
+  edit([{ op: "add", shape, ...made }], `Add ${shape}`);
+}
+
 function renderBar() {
   // The bar stays in place with its buttons switched off, so the canvas does not jump on every click.
   const uids = roots();
   $("editbar").hidden = !canEdit();
+  $("add-shape").disabled = !canEdit();
   $("editbar").title = uids.length ? "" : "Click a shape on the canvas to select it";
   for (const button of $("editbar").querySelectorAll("button")) button.disabled = !uids.length;
   if (!uids.some(uid => findNode(uid).node.tag === "g")) $("ungroup").disabled = true;
@@ -169,9 +185,11 @@ export function initEditor() {
   $("ungroup").onclick = ungroup;
   $("duplicate").onclick = duplicate;
   $("delete").onclick = removeSelected;
+  $("add-shape").onchange = event => { addShape(event.target.value); event.target.value = ""; };
   on("select", renderBar);
   on("doc", renderBar);
   on("job", renderBar);
+  on("assistant", renderBar);
 
   window.addEventListener("keydown", event => {
     if (event.target.matches("input, textarea, select, [contenteditable]") || !canEdit()) return;

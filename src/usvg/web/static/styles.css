@@ -67,6 +67,11 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 .engine i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--rule); }
 .engine.up i { background: var(--good); }
 .engine.down i { background: var(--flag); }
+.engine.idle i { background: var(--rule); }
+.engine.busy i { background: var(--guide); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .engine.busy i { animation: none; } }
+.engine span { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; }
 .engine code { font: .9em var(--mono); color: var(--ink); background: var(--field); padding: .05rem .35rem; border: 1px solid var(--rule); border-radius: 3px; }
 
 /* ---- layout ---- */
@@ -223,6 +228,25 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 .swatches .soft, .texts .soft { font-size: .85rem; }
 .texts li { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
 .swatches li.hint, .texts li.hint { display: block; padding: .9rem; }
+.panel.assistant { display: flex; flex-direction: column; overflow: hidden; }
+.panel.assistant[hidden] { display: none; }
+.talk { list-style: none; margin: 0; padding: .5rem .7rem; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: .9rem; }
+.talk .empty-talk { color: var(--ink-soft); font-size: .93rem; }
+.talk .asked { font-weight: 600; margin: 0 0 .3rem; overflow-wrap: anywhere; }
+.talk .steps { list-style: none; margin: 0 0 .35rem; padding: 0 0 0 .7rem; border-left: 2px solid var(--guide); font-size: .93rem; display: flex; flex-direction: column; gap: .15rem; }
+.talk .steps li { cursor: default; overflow-wrap: anywhere; }
+.talk .steps li.failed, .talk .steps li.looked { color: var(--ink-soft); }
+.talk .answer { margin: 0; overflow-wrap: anywhere; }
+.talk .problem { margin: .2rem 0 0; color: var(--flag); overflow-wrap: anywhere; }
+.talk .foot { margin: .3rem 0 0; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; font-size: .85rem; color: var(--ink-soft); }
+.talk .working { color: var(--ink-soft); font-size: .93rem; margin: 0; }
+.ask { border-top: 1px solid var(--rule); padding: .6rem .7rem; display: flex; flex-direction: column; gap: .45rem; }
+.ask textarea { width: 100%; resize: vertical; min-height: 4.2rem; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--rule); border-radius: 4px; padding: .45rem .55rem; }
+.ask .buttons { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.ask .buttons label { margin-left: auto; }
+.ask select { max-width: 11rem; }
+.ask .hint { margin: 0; padding: 0; font-size: .85rem; }
+button.link { border: 0; background: none; padding: 0; color: var(--ink-soft); text-decoration: underline; font-size: .85rem; align-self: flex-start; }
 .panel.code { position: relative; overflow: hidden; display: flex; }
 .panel.code[hidden] { display: none; }
 #code { margin: 0; flex: 1; overflow: auto; padding: .7rem .8rem 3rem; font: .8rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; user-select: text; }
