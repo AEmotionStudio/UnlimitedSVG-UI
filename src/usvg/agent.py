@@ -11,13 +11,15 @@ give the model instructions. The model is told to treat it as content, and in
 any case it can do nothing but edit the open document.
 """
 
+import base64
+import io
 import json
 import os
 import re
 
 import httpx
 
-from . import tools
+from . import score, tools
 
 OLLAMA_URL = os.environ.get("USVG_OLLAMA_URL", "http://127.0.0.1:11434")
 MAX_STEPS = 20            # model replies in one request
@@ -131,11 +133,12 @@ def _say(content):
 
 
 def run(session, request, model, client, on_event=lambda event: None, should_stop=lambda: False,
-        earlier=(), think=False, max_steps=MAX_STEPS):
+        earlier=(), think=False, max_steps=MAX_STEPS, picture=False):
     """Carry out one request. Returns {"answer", "steps", "stopped", "error", "changes"}.
 
     `earlier` is the conversation so far as [{"request", "answer"}]. Each tool call is reported
     through on_event as it happens. Whatever the outcome, the changes made are one undo step.
+    With `picture`, a rendering of the document goes with the request, for models that can see.
     """
     session.own_undo_only = True
     allowed = {tool.name for tool in tools.TOOLS if not tool.mcp_only}
@@ -145,6 +148,10 @@ def run(session, request, model, client, on_event=lambda event: None, should_sto
         messages.append({"role": "assistant", "content": turn.get("answer") or "(no answer)"})
     outline = tools.call(session, "get_outline", {})
     messages.append({"role": "user", "content": f"{request}\n\nThe document now:\n{outline}"})
+    if picture:
+        shot = io.BytesIO()
+        score.render(session.document().to_svg(), 512).save(shot, "PNG")
+        messages[-1]["images"] = [base64.b64encode(shot.getvalue()).decode()]
     steps, answer, error, stopped, failures, nudged = [], "", None, False, 0, False
     try:
         for _ in range(max_steps):

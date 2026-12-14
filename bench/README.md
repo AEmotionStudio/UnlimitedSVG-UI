@@ -148,6 +148,20 @@ each, same token counts, so the setting has no effect on them), and gemma was
 worse and far slower: 15 of 18, about 5,400 tokens and two minutes a request.
 The assistant runs with thinking off.
 
+With a picture of the document sent along (`--picture both`, the two models
+that can see, one run each on 14 December 2026):
+
+| Model | Without picture | With picture |
+| --- | --- | --- |
+| qwen3.8 9b | 18 of 18 | 17 of 18 (rotated the bar 19 times and hit the step limit) |
+| gemma-4 12b | 18 of 18 | 16 of 18 (one request left undone, one recoloured the wrong shape) |
+
+The picture did not help on any task and each model did slightly worse with
+it. These are single runs, so one or two tasks is within the noise; the
+finding is no benefit, not proven harm. The assistant keeps working from the
+outline only. None of the 18 tasks needs judging the picture by eye, so this
+does not say whether a picture helps with that kind of request.
+
 What the first run taught, and what changed:
 
 | Failure | Cause | Change |

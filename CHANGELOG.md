@@ -40,14 +40,22 @@ been released, so entries are grouped by the day the work was pushed.
 - The demo recorder turned small recoloured areas grey. Flat colours now keep
   their own palette entries.
 
-### Not yet checked
+### Checked after the push
 
-- The MCP server with Claude Code by hand (tested with the `mcp` package's own
-  client only).
-- A document whose text tries to steer the assistant, in the browser (the
-  coded probe task passes on all three models).
-- Whether sending a picture of the document helps the models that can see.
+- The MCP server with Claude Code: it listed the documents and made two edits
+  through the tools.
+- A document whose text tries to steer the assistant, in the browser: the
+  request was carried out and the text was ignored.
 - Space-drag and middle-button panning.
+- A picture of the document for the models that can see: measured with
+  `bench/agent_probe.py --picture both`. No benefit (qwen 17 of 18 with it,
+  18 without; gemma 16 and 18), so the assistant still works from the outline.
+
+### Fixed after the push
+
+- Closing the terminal window ended the workspace without its shutdown and
+  left the conversion model holding the GPU. The workspace and `start.sh` now
+  treat a closed window as a request to stop.
 
 ## 2026-12-13
 

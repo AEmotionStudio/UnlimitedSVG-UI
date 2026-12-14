@@ -24,7 +24,7 @@ fi
 
 serve_pid=""
 cleanup() {
-  trap - EXIT INT TERM
+  trap - EXIT INT TERM HUP
   echo
   if [[ -n "$serve_pid" ]]; then
     # Stopping the page also stops the model server it started.
@@ -32,7 +32,7 @@ cleanup() {
     wait "$serve_pid" 2>/dev/null || true
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT INT TERM HUP    # HUP: the terminal window was closed
 
 engine_ready() { curl -sf -o /dev/null "$ENGINE_URL/health"; }
 

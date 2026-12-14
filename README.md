@@ -147,7 +147,9 @@ seconds once the model is loaded. Details in [bench/README.md](bench/README.md).
 
 It does well with requests about named layers, colours, wording and position.
 It is weaker at anything that needs judging the picture by eye, because it
-works from the outline, not from the image.
+works from the outline, not from the image. Sending the models that can see a
+picture of the document was tried and did not help
+([numbers](bench/README.md#assistant-probe)).
 
 The assistant can only edit the open document. It has no access to files,
 the network or a shell. Wording inside a converted image reaches the model and

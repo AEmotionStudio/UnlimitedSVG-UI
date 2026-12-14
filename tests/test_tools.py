@@ -1,5 +1,6 @@
 """Tests for the model-facing tools, the measuring of boxes, adding shapes and merged undo."""
 
+import base64
 import io
 import time
 
@@ -403,6 +404,16 @@ def test_the_assistant_edits_and_one_undo_takes_it_all_back(session):
     assert described["undo"] == "Assistant: Make the bar red, move the title and hide the pair"
     session.client.post(f"/api/jobs/{session.job_id}/undo")
     assert session.document().to_svg() == original
+
+
+def test_a_picture_of_the_document_goes_with_the_request_only_when_asked(session):
+    from usvg import agent
+    plain, seeing = ScriptedModel(words("Nothing to do.")), ScriptedModel(words("Nothing to do."))
+    agent.run(session, "Look", "any", plain)
+    agent.run(session, "Look", "any", seeing, picture=True)
+    assert "images" not in plain.seen[0][-1]
+    picture = Image.open(io.BytesIO(base64.b64decode(seeing.seen[0][-1]["images"][0])))
+    assert picture.size == (512, 512)
 
 
 def test_the_assistant_recovers_from_mistakes_and_gives_up_when_stuck(session):

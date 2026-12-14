@@ -153,6 +153,13 @@ def cmd_serve(args):
         needed = int(os.environ.get("USVG_ENGINE_NEEDED_MIB", NEEDED_MIB))
         card = Card(engine.healthy, launch=lambda: EngineProcess(command, log), needed=needed)
         print(f"usvg starts and stops the model server itself. Its log: {log}")
+        # Closing the terminal window sends a hang-up, which would end this program at once and leave the model
+        # server holding the GPU. Treat it as a request to stop, so the usual shutdown runs.
+        import atexit
+        import signal
+
+        signal.signal(signal.SIGHUP, lambda *_: signal.raise_signal(signal.SIGTERM))
+        atexit.register(card.shutdown)
     print(f"usvg workspace at http://127.0.0.1:{args.port}  (model server: {args.engine_url})")
     uvicorn.run(create_app(args.engine_url, card=card), host="127.0.0.1", port=args.port, log_level="warning")
     return 0

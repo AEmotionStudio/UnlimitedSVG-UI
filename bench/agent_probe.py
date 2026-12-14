@@ -125,6 +125,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--models", nargs="+", default=DEFAULT_MODELS)
     parser.add_argument("--think", choices=["off", "on", "both"], default="off")
+    parser.add_argument("--picture", choices=["off", "on", "both"], default="off",
+                        help="send a rendering of the document with the request (models that can see)")
     parser.add_argument("--tasks", help="comma-separated task names; default all")
     parser.add_argument("--cpu", action="store_true", help="keep the model off the GPU (slow)")
     parser.add_argument("--out", default=str(ROOT / "bench/out/agent_probe.json"))
@@ -134,7 +136,7 @@ def main():
     thinking = {"off": [False], "on": [True], "both": [False, True]}[args.think]
     results = []
     for model in args.models:
-        for think in thinking:
+        for think, picture in [(t, p) for t in thinking for p in {"off": [False], "on": [True], "both": [False, True]}[args.picture]]:
             client = agent.Ollama(options={"num_gpu": 0} if args.cpu else None)
             for name, svg, request, selection, check in chosen:
                 with tempfile.TemporaryDirectory() as folder:
@@ -151,7 +153,7 @@ def main():
                     session.selection = [tools.resolve(document, item) for item in selection]
                     before = document.to_svg()
                     started, tokens = time.time(), client.tokens
-                    outcome = agent.run(session, request, model, client, think=think)
+                    outcome = agent.run(session, request, model, client, think=think, picture=picture)
                     seconds = time.time() - started
                     try:
                         passed = bool(check(State(session, before)))
@@ -162,26 +164,26 @@ def main():
                     if outcome["changes"]:
                         http.post(f"/api/jobs/{job}/undo")
                         undo_ok = session.document().to_svg() == before
-                row = {"model": model, "think": think, "task": name, "passed": passed, "undo_ok": undo_ok,
+                row = {"model": model, "think": think, "picture": picture, "task": name, "passed": passed, "undo_ok": undo_ok,
                        "seconds": round(seconds, 1), "tokens": client.tokens - tokens, "calls": len(outcome["steps"]),
                        "failed_calls": sum(step["failed"] for step in outcome["steps"]), "changes": outcome["changes"],
                        "error": outcome["error"], "answer": outcome["answer"][:300],
                        "steps": [(step["tool"], step["arguments"], step["result"][:160]) for step in outcome["steps"]]}
                 results.append(row)
-                print(f"{'PASS' if passed else 'FAIL'}  {model.split('/')[-1]:36} think={str(think):5} {name:11} "
+                print(f"{'PASS' if passed else 'FAIL'}  {model.split('/')[-1]:36} think={str(think):5} picture={str(picture):5} {name:11} "
                       f"{row['seconds']:6.1f}s  calls {row['calls']} ({row['failed_calls']} failed)"
                       + (f"  {outcome['error']}" if outcome["error"] else ""), flush=True)
                 Path(args.out).parent.mkdir(parents=True, exist_ok=True)
                 Path(args.out).write_text(json.dumps(results, indent=1))
             client.unload(model)
-    print("\n| Model | Thinking | Passed | Calls that failed | Median seconds | Undo exact |\n| --- | --- | --- | --- | --- | --- |")
+    print("\n| Model | Thinking | Picture | Passed | Calls that failed | Median seconds | Undo exact |\n| --- | --- | --- | --- | --- | --- | --- |")
     for model in args.models:
-        for think in thinking:
-            rows = [row for row in results if row["model"] == model and row["think"] == think]
+        for think, picture in [(t, p) for t in thinking for p in (False, True)]:
+            rows = [row for row in results if row["model"] == model and row["think"] == think and row["picture"] == picture]
             if not rows:
                 continue
             times = sorted(row["seconds"] for row in rows)
-            print(f"| {model} | {'on' if think else 'off'} | {sum(row['passed'] for row in rows)} of {len(rows)} | "
+            print(f"| {model} | {'on' if think else 'off'} | {'on' if picture else 'off'} | {sum(row['passed'] for row in rows)} of {len(rows)} | "
                   f"{sum(row['failed_calls'] for row in rows)} of {sum(row['calls'] for row in rows)} | "
                   f"{times[len(times) // 2]:.0f} | {'yes' if all(row['undo_ok'] for row in rows) else 'NO'} |")
 
