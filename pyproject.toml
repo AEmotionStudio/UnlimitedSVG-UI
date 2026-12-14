@@ -19,7 +19,7 @@ dependencies = [
 usvg = "usvg.cli:main"
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "websockets"]
 bench = ["matplotlib", "vtracer"]
 
 [tool.uv]

@@ -1,0 +1,45 @@
+// What the page knows, and a way for modules to hear about changes.
+//
+// Events: "jobs" (the list changed), "job" (the selected conversion or its details changed),
+// "live" (a new preview for the selected conversion), "doc" (its document loaded, changed or went away),
+// "select" and "hover" (an element was picked or pointed at).
+
+export const state = {
+  jobs: new Map(),      // id -> meta, as the server describes each conversion
+  selected: null,       // id of the conversion on the canvas
+  live: new Map(),      // id -> latest preview while that conversion is generating
+  doc: null,            // the selected conversion's document: svg, outline, colours, texts, undo, redo
+  docVersion: 0,        // goes up whenever doc changes; used to refresh pictures made from it
+  uid: null,            // selected element
+  hoverUid: null,
+  grid: 8,
+};
+
+const listeners = new Map();
+export function on(name, run) { listeners.set(name, [...(listeners.get(name) || []), run]); }
+export function emit(name) { for (const run of listeners.get(name) || []) run(); }
+
+export const selectedMeta = () => state.jobs.get(state.selected) || null;
+export const isBusy = meta => !!meta && (meta.state === "queued" || meta.state === "running");
+export const sortedJobs = () => [...state.jobs.values()].sort((a, b) => b.created - a.created);
+
+// Find a node of the document outline by uid, with the chain of its ancestors.
+export function findNode(uid, node = state.doc && state.doc.outline, trail = []) {
+  if (!node) return null;
+  if (node.uid === uid) return { node, trail };
+  for (const child of node.children || []) {
+    const found = findNode(uid, child, [...trail, node]);
+    if (found) return found;
+  }
+  return null;
+}
+
+// What to call an element in lists and messages.
+export function nodeLabel(node) {
+  if (node.id) return node.id;
+  if (node.text) return `“${node.text.length > 28 ? node.text.slice(0, 27) + "…" : node.text}”`;
+  return { g: "group", rect: "rectangle", path: "path", circle: "circle", ellipse: "ellipse", line: "line",
+           polyline: "line", polygon: "polygon", text: "text", tspan: "text", defs: "definitions",
+           linearGradient: "gradient", radialGradient: "gradient", stop: "gradient stop", clipPath: "clip",
+           filter: "filter", svg: "document" }[node.tag] || node.tag;
+}

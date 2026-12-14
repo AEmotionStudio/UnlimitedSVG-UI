@@ -4,6 +4,11 @@ Turns screenshots, slides, flat logos and icons into SVG you can edit, using
 Baidu's [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) model on
 your own GPU. Nothing leaves the machine.
 
+![An earlier version of the usvg web page converting three images: the image on the left, the SVG being drawn in the middle, its source streaming on the right](docs/demo.gif)
+
+Three real conversions on an RTX 4070, in real time. The recording shows an
+earlier, simpler page; the workspace described below has replaced it.
+
 The output has named groups, real `<text>` elements and few path nodes, so it
 opens cleanly in Inkscape or Figma. A tracer gives a closer picture but
 thousands of nodes and no text.
@@ -31,7 +36,11 @@ You need an NVIDIA GPU with 12 GB of memory and nothing else using most of it.
 
 ## Use
 
-Start the model server in one terminal. It is ready after about two minutes
+The quick way is `./start.sh`: it starts the model server, waits until it is
+ready, starts the web page and opens it in your browser. Ctrl+C stops all of
+it.
+
+To run the parts yourself, start the model server in one terminal. It is ready after about two minutes
 and stays up until you stop it with Ctrl+C.
 
 ```sh
@@ -47,8 +56,54 @@ uv run usvg batch screenshots/ -o svg/ -r       # a folder; writes usvg-report.j
 uv run usvg serve                               # web page at http://127.0.0.1:8765
 ```
 
-The web page takes an image by drop, file picker or paste, draws the SVG as the
-model writes it, and offers the SVG and a PNG for download.
+### Workspace
+
+`usvg serve` runs the workspace at http://127.0.0.1:8765; `./start.sh` also
+opens it in your browser.
+
+**Convert.** Drop, choose or paste one or more images. They convert in turn;
+the list on the left shows what is waiting, running and done, and keeps earlier
+conversions between sessions.
+
+**Compare.** The canvas shows the image and the SVG together. Scroll to zoom,
+drag to pan.
+
+| Mode | Shows |
+| --- | --- |
+| Slider | Image on one side of a divider, SVG on the other; drag the divider |
+| Side by side | Image and SVG next to each other |
+| Overlay | SVG over the image at an opacity you set |
+| Differences | The SVG with its differences from the image tinted red |
+
+Areas the check found different are outlined; click one to zoom to it.
+
+**Choose an attempt.** When the first attempt is poor the tool tries again at a
+higher temperature. Every attempt is kept and shown under the canvas with its
+score. Click one to use it, or press Try again for another. You can cancel a
+conversion while it runs.
+
+**Edit.** Click anything on the SVG to select it, or use the inspector on the
+right:
+
+| Tab | What you can do |
+| --- | --- |
+| Layers | See the SVG's named groups; hide, rename or delete them; set fill and stroke of the selection |
+| Colours | Change a colour everywhere it is used |
+| Text | Reword any text |
+| Code | Read the source; click a tag to select that element; copy the SVG |
+
+Every edit can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z), and edits are
+saved as you go. After editing, "Check against the image" scores the result
+again.
+
+**Export.** Download the SVG, a PNG at the width you choose, or every finished
+conversion as a zip.
+
+Conversions are stored in `~/.local/share/usvg/history` (set `USVG_HOME` to
+move it), up to 100, oldest removed first. "Clear history" in the page deletes
+them.
+
+### Command options
 
 | Option | Effect |
 | --- | --- |
@@ -87,8 +142,8 @@ image. It does not catch everything:
   and a donut chart gained a segment. Both are flagged, but only you can judge
   the fix.
 
-Compare the SVG with the image before you rely on it. `--diff`, or "Show
-differences" on the web page, shows where to look.
+Compare the SVG with the image before you rely on it. `--diff`, or the
+Differences mode in the workspace, shows where to look.
 
 ## Safety notes
 
@@ -97,6 +152,9 @@ differences" on the web page, shows where to look.
 - The model server runs under a 12 GB memory cap, so a run that needs too much
   RAM stops by itself instead of taking the desktop session down.
 - The server and the web page listen on this machine only.
+- The workspace places the SVG in the page as live elements, so every SVG is
+  first reduced to known drawing elements and attributes: scripts, event
+  handlers and links to other sites are removed.
 
 ## Development
 
@@ -104,6 +162,14 @@ differences" on the web page, shows where to look.
 uv run pytest                        # unit tests, no GPU needed
 python3 tests/mock_engine.py         # stand-in model server on port 10001
 uv run usvg --engine-url http://127.0.0.1:10001/v1 convert image.png
+```
+
+To record the demo animation again, with the model server and `usvg serve`
+running (needs Chromium):
+
+```sh
+USVG_HOME=$(mktemp -d) uv run usvg serve     # an empty history for the picture
+uv run python scripts/record_demo.py IMAGE [IMAGE ...] --tour --out docs/demo.gif
 ```
 
 The benchmark that decided the scope is in [bench/](bench/).

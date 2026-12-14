@@ -1,8 +1,8 @@
 """A stand-in for the vLLM server, for working on usvg without the GPU.
 
-    python tests/mock_engine.py [--port 10001] [--loop-first] [--delay 0.01]
+    python tests/mock_engine.py [--port 10001] [--loop-first] [--delay 0.01] [--svg FILE]
 
-Replays tests/fixtures/flowchart.svg as a token stream. With --loop-first,
+Replays tests/fixtures/flowchart.svg, or the file given with --svg, as a token stream. With --loop-first,
 any request at temperature 0 gets a looping output first, so the retry path
 can be seen. Point usvg at it with --engine-url http://127.0.0.1:10001/v1.
 """
@@ -16,8 +16,8 @@ from pathlib import Path
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def make_handler(loop_first, delay):
-    good = (FIXTURES / "flowchart.svg").read_text(encoding="utf-8")
+def make_handler(loop_first, delay, svg=None):
+    good = Path(svg or FIXTURES / "flowchart.svg").read_text(encoding="utf-8")
     looped = good[:900] + '<path d="M1 2H3V4H1Z"/>\n' * 3000
 
     class Handler(BaseHTTPRequestHandler):
@@ -53,6 +53,7 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=10001)
     parser.add_argument("--loop-first", action="store_true")
     parser.add_argument("--delay", type=float, default=0.01, help="seconds between chunks")
+    parser.add_argument("--svg", help="replay this file instead of the flowchart")
     args = parser.parse_args()
     print(f"mock engine on http://127.0.0.1:{args.port}/v1")
-    ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.loop_first, args.delay)).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.loop_first, args.delay, args.svg)).serve_forever()

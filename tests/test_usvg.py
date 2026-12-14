@@ -206,3 +206,4 @@ def test_convert_marks_truncation(flowchart_image):
     engine = FakeEngine(fixture("flowchart.svg")[:1800], fixture("flowchart.svg"), tokens=[30000, 1004])
     result = convert.convert(flowchart_image, engine)
     assert [attempt.status for attempt in result.attempts] == ["truncated", "ok"]
+

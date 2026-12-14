@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>usvg</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/styles.css">
+<script type="module" src="/static/js/main.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>usvg</h1>
+  <button class="primary" id="add" type="button">Add images</button>
+  <input id="file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
+  <p class="notice" id="notice" role="status" aria-live="polite"></p>
+  <div class="engine" id="engine" role="status"><i></i><span>Checking the model server</span></div>
+  <button id="theme" type="button">Dark</button>
+</header>
+
+<div class="work">
+  <nav class="rail" aria-label="Conversions">
+    <ul id="jobs"></ul>
+    <p class="hint" id="rail-empty">Images you convert are kept here.</p>
+    <div class="rail-foot">
+      <a class="button" id="zip" href="/api/export.zip" hidden>Download all as zip</a>
+      <button id="clear" type="button" hidden>Clear history</button>
+    </div>
+  </nav>
+
+  <section class="centre" aria-label="Canvas">
+    <div class="toolbar">
+      <div class="segmented" id="modes" role="radiogroup" aria-label="How to compare the image and the SVG">
+        <button type="button" role="radio" data-mode="slider">Slider</button>
+        <button type="button" role="radio" data-mode="side">Side by side</button>
+        <button type="button" role="radio" data-mode="overlay">Overlay</button>
+        <button type="button" role="radio" data-mode="diff">Differences</button>
+      </div>
+      <label class="opacity" id="opacity-box" hidden>SVG opacity <input id="opacity" type="range" min="0" max="100" value="50"></label>
+      <span class="spacer"></span>
+      <button id="undo" type="button" disabled>Undo</button>
+      <button id="redo" type="button" disabled>Redo</button>
+      <span class="zoom">
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <output id="zoom-level">100%</output>
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button id="fit" type="button">Fit</button>
+      </span>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="world" id="world" hidden>
+        <div class="sheet" id="sheet-image"><span class="chip">Image</span><img id="image-a" alt="The image you added" draggable="false"></div>
+        <div class="sheet" id="sheet-svg">
+          <span class="chip left" id="chip-image">Image</span><span class="chip" id="chip-svg">SVG</span>
+          <img class="under" id="image-b" alt="" draggable="false">
+          <div class="holder" id="holder"></div>
+          <img class="diff" id="diff" alt="The SVG with its differences from the image tinted red" draggable="false" hidden>
+          <div class="cells" id="cells"></div>
+          <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Divider between image and SVG" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        </div>
+      </div>
+      <div class="select-box" id="hover-box" hidden></div>
+      <div class="select-box selected" id="select-box" hidden><i></i><i></i><i></i><i></i></div>
+      <div class="empty" id="empty">
+        <strong>Drop images here</strong>
+        <span>Screenshots, slides, flat logos and icons convert well. Photos and handwriting do not.</span>
+        <button class="primary" id="choose" type="button">Choose images</button>
+        <span class="hint">You can also paste an image.</span>
+      </div>
+    </div>
+
+    <div class="strip">
+      <p id="status" role="status" aria-live="polite"></p>
+      <div class="actions" id="actions" hidden>
+        <button id="cancel" type="button" hidden>Cancel</button>
+        <span class="group" id="retry-box" hidden>
+          <button id="retry" type="button">Try again</button>
+          <label class="inline">at temperature
+            <select id="temperature"><option>0</option><option selected>0.5</option><option>0.7</option><option>1</option></select>
+          </label>
+        </span>
+        <button id="check" type="button" hidden>Check against the image</button>
+        <span class="group" id="export-box" hidden>
+          <a class="button primary" id="download-svg">Download SVG</a>
+          <a class="button" id="download-png">Download PNG</a>
+          <label class="inline">width
+            <select id="png-width"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option></select>
+          </label>
+        </span>
+      </div>
+      <ul class="messages" id="messages"></ul>
+      <ol class="attempts" id="attempts" aria-label="Attempts"></ol>
+    </div>
+  </section>
+
+  <aside class="inspector" aria-label="Inspector">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="layers">Layers</button>
+      <button type="button" role="tab" data-tab="colours">Colours</button>
+      <button type="button" role="tab" data-tab="text">Text</button>
+      <button type="button" role="tab" data-tab="code">Code</button>
+    </div>
+    <div class="panel" id="panel-layers" role="tabpanel">
+      <div class="selection" id="selection" hidden></div>
+      <ul class="tree" id="tree"></ul>
+    </div>
+    <div class="panel" id="panel-colours" role="tabpanel" hidden><ul class="swatches" id="swatches"></ul></div>
+    <div class="panel" id="panel-text" role="tabpanel" hidden><ul class="texts" id="texts"></ul></div>
+    <div class="panel code" id="panel-code" role="tabpanel" hidden>
+      <button id="copy" type="button" hidden>Copy SVG</button>
+      <pre id="code" tabindex="0"></pre>
+    </div>
+    <p class="hint" id="inspector-empty">The layers, colours and text of the SVG appear here once an image is converted.</p>
+  </aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,129 @@
+"""Conversions kept on disk, so the workspace remembers them between runs.
+
+One folder per conversion under ~/.local/share/usvg/history (or $USVG_HOME):
+
+    input.png        the uploaded image, flattened
+    thumb.png        a small copy for lists
+    meta.json        name, state, attempts, scores, warnings
+    attempt-N.svg    each attempt that produced an SVG, padding trimmed, not cleaned
+    result.svg       the chosen attempt after cleanup
+    doc.svg          the working document (result.svg plus edits, with element uids)
+    history.json     undo and redo steps for doc.svg
+"""
+
+import json
+import os
+import re
+import shutil
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from PIL import Image
+
+MAX_ITEMS = 100
+_ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+def default_root():
+    home = os.environ.get("USVG_HOME") or os.path.join(
+        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "usvg")
+    return Path(home) / "history"
+
+
+class Store:
+    def __init__(self, root=None, max_items=MAX_ITEMS):
+        self.root = Path(root) if root else default_root()
+        self.max_items = max_items
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()    # the worker and the page both update meta.json
+
+    def folder(self, job_id):
+        """The folder of one conversion. Raises KeyError for an id that is malformed or unknown."""
+        if not isinstance(job_id, str) or not _ID.match(job_id):
+            raise KeyError(job_id)
+        folder = self.root / job_id
+        if not (folder / "meta.json").exists():
+            raise KeyError(job_id)
+        return folder
+
+    # ---- items ------------------------------------------------------------
+
+    def create(self, name, image):
+        job_id = uuid.uuid4().hex
+        folder = self.root / job_id
+        folder.mkdir()
+        image.save(folder / "input.png")
+        thumb = image.copy()
+        thumb.thumbnail((256, 256))
+        thumb.save(folder / "thumb.png")
+        meta = {"id": job_id, "name": Path(name or "image").stem or "image", "created": time.time(),
+                "width": image.width, "height": image.height, "state": "queued",
+                "attempts": [], "chosen": None, "ssim": None, "flagged_cells": [],
+                "warnings": [], "notes": [], "edited": False, "message": None}
+        self.save_meta(meta)
+        return meta
+
+    def meta(self, job_id):
+        return json.loads((self.folder(job_id) / "meta.json").read_text(encoding="utf-8"))
+
+    def save_meta(self, meta):
+        path = self.root / meta["id"] / "meta.json"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(meta), encoding="utf-8")
+        temporary.replace(path)     # a reader never sees a half-written file
+
+    def update(self, job_id, **changes):
+        with self._lock:
+            meta = self.meta(job_id)
+            meta.update(changes)
+            self.save_meta(meta)
+            return meta
+
+    def list(self):
+        """Every conversion, newest first."""
+        items = []
+        for folder in self.root.iterdir():
+            try:
+                items.append(json.loads((folder / "meta.json").read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                continue
+        return sorted(items, key=lambda meta: meta["created"], reverse=True)
+
+    def delete(self, job_id):
+        shutil.rmtree(self.folder(job_id))
+
+    def prune(self, keep=()):
+        """Remove the oldest finished conversions beyond the cap. Returns the ids removed."""
+        removed = []
+        items = self.list()
+        for meta in items[self.max_items:]:
+            if meta["id"] in keep or meta["state"] in ("queued", "running"):
+                continue
+            self.delete(meta["id"])
+            removed.append(meta["id"])
+        return removed
+
+    # ---- files ------------------------------------------------------------
+
+    def image(self, job_id):
+        with Image.open(self.folder(job_id) / "input.png") as image:
+            return image.convert("RGB")
+
+    def read(self, job_id, filename):
+        """Text of a file in the conversion's folder, or None if it does not exist."""
+        path = self.folder(job_id) / filename
+        return path.read_text(encoding="utf-8") if path.exists() else None
+
+    def write(self, job_id, filename, text):
+        path = self.folder(job_id) / filename
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(path)
+
+    def remove(self, job_id, filename):
+        (self.folder(job_id) / filename).unlink(missing_ok=True)
+
+    def path(self, job_id, filename):
+        return self.folder(job_id) / filename
