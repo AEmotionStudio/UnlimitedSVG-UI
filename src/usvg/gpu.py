@@ -100,6 +100,7 @@ class Card:
         poll() and stop(); None means usvg does not manage it. unload(name): drop an Ollama model."""
         self.healthy, self.launch, self.unload, self.on_change = healthy, launch, unload, on_change
         self.free, self.who, self.needed, self.poll = free, who, needed, poll
+        self.loaded = lambda: []          # names of the models Ollama has in memory, for the message below
         self.managed = launch is not None
         self._engine = None               # the conversion model's process, if this object started it
         self._model = None                # the Ollama model the assistant last used
@@ -175,6 +176,12 @@ class Card:
                 self._note = (f"Only {free} MiB of graphics memory is free and the conversion model needs about {self.needed}."
                               + (f" In use by: {', '.join(using[:4])}." if using else "")
                               + " Close what is using it and try again.")
+                try:
+                    held = self.loaded()
+                except Exception:
+                    held = []
+                if held:
+                    self._note += f" Ollama has {', '.join(held)} loaded; 'ollama stop {held[0]}' frees it."
                 raise CardError(self._note)
             self._say("Loading the conversion model. This takes about a minute.", report)
             try:
@@ -217,7 +224,10 @@ class Card:
         threading.Thread(target=load, daemon=True, name="usvg-engine-start").start()
 
     def shutdown(self):
-        """Stop the conversion model if this object started it."""
+        """Stop the conversion model if this object started it, and unload the assistant's model."""
         engine, self._engine = self._engine, None
         if engine is not None:
             engine.stop()
+        model, self._model = self._model, None
+        if model:
+            self.unload(model)

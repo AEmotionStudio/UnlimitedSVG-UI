@@ -139,9 +139,14 @@ Results on an RTX 4070 (14 December 2026, thinking off, temperature 0.2):
 | `huihui_ai/gemma-4-abliterated:12b` | 7.6 GB | 15 of 18 | 18 of 18 | 1 of 20 |
 | `eriktonon/qwen3.8-uncensored:9b` | 6.3 GB | 14 of 18 | 17 of 18 | 0 of 20 |
 
-In every case one undo restored the document exactly. Median time per request
-ranged from 3 to 25 seconds between models and runs; it was not stable enough
-to rank them by.
+In every case one undo restored the document exactly. With nothing else
+running, a request took about 6 seconds on the two 9b models and 3 on gemma
+(mean, model already loaded).
+
+With thinking on (`--think on`), qwen and deepseek were unchanged (18 of 18
+each, same token counts, so the setting has no effect on them), and gemma was
+worse and far slower: 15 of 18, about 5,400 tokens and two minutes a request.
+The assistant runs with thinking off.
 
 What the first run taught, and what changed:
 
@@ -158,5 +163,5 @@ qwen set the group's fill, which changes nothing when its members have their
 own fills. The tool's reply now says so and names the members.
 
 Limits of this probe: one synthetic document with six layers, each request run
-once, no thinking mode, and no request that needs seeing the picture. The
+once, and no request that needs seeing the picture. The
 first-run column is the fairer guide to a request it has not been tuned on.

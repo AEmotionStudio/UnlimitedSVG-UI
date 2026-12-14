@@ -116,6 +116,9 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 .editbar .icon { display: inline-flex; padding: .25rem .32rem; }
 .editbar .icon svg { width: 1rem; height: 1rem; fill: currentColor; }
 .editbar .icon path { stroke: currentColor; stroke-width: 1.2; fill: none; }
+.editbar .icon .outline { fill: var(--field); stroke: currentColor; stroke-width: 1.2; }
+.editbar .icon rect:not(.outline) { stroke: currentColor; stroke-width: 1.2; }
+#add-shape { width: 5.4rem; }
 .editbar .set { display: flex; align-items: center; gap: .25rem; }
 .editbar button { padding: .18rem .5rem; }
 

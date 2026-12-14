@@ -4,9 +4,9 @@ Turns screenshots, slides, flat logos and icons into SVG you can edit, using
 Baidu's [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) model on
 your own GPU. Nothing leaves the machine.
 
-![The usvg workspace converting three images, with the image and the SVG side by side, then selecting a layer and changing a colour](docs/demo.gif)
+![The usvg workspace converting two images with the image and the SVG side by side, a layer recoloured by hand, then the assistant making a title bigger, hiding a footer and darkening a panel](docs/demo.gif)
 
-Three real conversions on an RTX 4070, in real time, followed by a quick edit.
+Two real conversions on an RTX 4070, a quick edit by hand, then two requests to the assistant (a local Ollama model). Nothing is sped up; pauses where the screen does not change are cut to 2.5 seconds, which is mostly the wait while the card is handed from the conversion model to the assistant.
 
 The output has named groups, real `<text>` elements and few path nodes, so it
 opens cleanly in Inkscape or Figma. A tracer gives a closer picture but
@@ -94,7 +94,7 @@ Differences.
 | Move | Drag the selection (Shift keeps it to one axis), or use the arrow keys (Shift moves 10 units) |
 | Resize | Drag a handle on the selection box; Shift on a corner keeps the proportions |
 | Rotate | Drag the round handle above the box; Shift turns in 15° steps |
-| Change the order | To front, Forward, Backward, To back, or `]` and `[` |
+| Change the order | The four Order icons (to front, forward, backward, to back), or `]` and `[` |
 | Group, ungroup | Ctrl+G, Ctrl+Shift+G |
 | Duplicate, delete | Ctrl+D, Delete |
 | Align | Select two or more, then use the align buttons |
@@ -161,10 +161,14 @@ it and the assistant's model take turns. When started with `./start.sh` (or
 | --- | --- |
 | Ask the assistant something | Unloads the conversion model, then Ollama loads the assistant's model |
 | Add an image afterwards | Unloads the assistant's model and loads the conversion model again (about a minute), then converts |
+| Stop the workspace | Stops the conversion model and unloads the assistant's model, so the card is free for the next start |
 
 The top bar shows which one is loaded. The workspace only stops a model server
 it started. If you started one yourself with `usvg engine`, it leaves it alone
 and the assistant tells you so. Other programs on the GPU are never touched.
+If one of them leaves too little memory for the conversion model, the page
+names what is using the card. For a model Ollama loaded for something else,
+it also gives the `ollama stop` command that frees it.
 
 **MCP server.** While the workspace runs, the same tools are available to any
 MCP client at `http://127.0.0.1:8765/mcp`. For Claude Code:
@@ -247,6 +251,8 @@ Differences mode in the workspace, shows where to look.
 
 ## Development
 
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 ```sh
 uv run pytest                        # unit tests, no GPU needed
 python3 tests/mock_engine.py         # stand-in model server on port 10001
@@ -266,12 +272,12 @@ USVG_ENGINE_COMMAND="python3 tests/mock_engine.py" \
 `bench/agent_probe.py` measures how well Ollama models drive the tools; see
 [bench/README.md](bench/README.md).
 
-To record the demo animation again, with the model server and `usvg serve`
-running (needs Chromium):
+To record the demo animation again (needs Chromium; `--ask` needs Ollama and
+a workspace that manages the conversion model, so the two can take turns):
 
 ```sh
-USVG_HOME=$(mktemp -d) uv run usvg serve     # an empty history for the picture
-uv run python scripts/record_demo.py IMAGE [IMAGE ...] --tour --out docs/demo.gif
+USVG_HOME=$(mktemp -d) uv run usvg serve --manage-engine     # an empty history for the picture
+uv run python scripts/record_demo.py IMAGE [IMAGE ...] --tour --ask "REQUEST" --max-pause 2.5 --out docs/demo.gif
 ```
 
 The benchmark that decided the scope is in [bench/](bench/).

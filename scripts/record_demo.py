@@ -57,7 +57,10 @@ DONE = ("(() => { const meta = document.getElementById('status'); "
         "return !document.getElementById('export-box').hidden && document.querySelector('#holder svg') ? 'done' : ''; })()")
 
 
-async def record(page, url, images, size, hold, tour):
+IDLE = "document.getElementById('stop').hidden && !document.getElementById('request').disabled"
+
+
+async def record(page, url, images, size, hold, tour, requests=()):
     """Returns [(frame, seconds shown)]."""
     width, height = size
     await page.call("Page.enable")
@@ -69,12 +72,17 @@ async def record(page, url, images, size, hold, tour):
 
     frames = []
 
-    async def capture_for(seconds=None, until_done=False, limit=180):
+    async def capture_for(seconds=None, until_done=False, limit=180, until=None):
         start = time.monotonic()
         while True:
             shot_at = time.monotonic()
             frames.append([await page.frame(), shot_at])
-            if until_done:
+            if until:
+                if await page.evaluate(until):
+                    return None
+                if shot_at - start > limit:
+                    raise TimeoutError("The assistant did not finish.")
+            elif until_done:
                 outcome = await page.evaluate(DONE)
                 if outcome:
                     return outcome
@@ -111,12 +119,29 @@ async def record(page, url, images, size, hold, tour):
         await act("document.getElementById('undo').click()", 1.2)
         await act("document.querySelector('[data-tab=layers]').click()", 0.6)
 
+    if requests:
+        # Ask the assistant: the request is typed, then the steps and the canvas are filmed as they change.
+        await act("document.querySelector('[data-mode=svg]').click()", 0.8)
+        await act("document.querySelector('[data-tab=assistant]').click()", 1.0)
+        for request in requests:
+            for end in range(4, len(request) + 4, 4):          # a few letters at a time, as if typed
+                await page.evaluate(f"document.getElementById('request').value = {json.dumps(request[:end])}")
+                frames.append([await page.frame(), time.monotonic()])
+                await asyncio.sleep(0.04)
+            await capture_for(seconds=0.6)
+            await page.evaluate("document.getElementById('ask').requestSubmit()")
+            await capture_for(seconds=0.5)
+            await capture_for(until=IDLE, limit=240)
+            answer = await page.evaluate("(document.querySelector('#talk > li:last-child .answer, #talk > li:last-child .problem') || {}).textContent")
+            print(f"asked: {request}\n  {answer}")
+            await capture_for(seconds=hold + 1.5)
+
     end = time.monotonic()
     times = [at for _, at in frames] + [end]
     return [(frame, times[i + 1] - times[i]) for i, (frame, _) in enumerate(frames)]
 
 
-def write_gif(frames, out, width, colors):
+def write_gif(frames, out, width, colors, max_pause=None):
     """Merge repeated frames, shrink, and share one palette so the file stays small."""
     merged = []
     for frame, seconds in frames:
@@ -126,14 +151,29 @@ def write_gif(frames, out, width, colors):
             merged.append([frame, seconds])
     height = round(merged[0][0].height * width / merged[0][0].width)
     small = [frame.resize((width, height), Image.LANCZOS) for frame, _ in merged]
-    # One palette for the whole film, taken from frames spread across it so every image's colours are in it.
-    picks = small[:: max(1, len(small) // 16)] + small[-40::4]
+    # One palette for the whole film: a median cut over frames spread across it, then the flat colours it missed.
+    # A small area that changes colour late (one recoloured shape) otherwise gets a grey neighbour.
+    picks = small[:: max(1, len(small) // 24)] + small[-40::4] + [small[-1]]
     montage = Image.new("RGB", (width, height * len(picks)))
     for row, frame in enumerate(picks):
         montage.paste(frame, (0, row * height))
-    palette = montage.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
+    spare = colors // 4
+    cut = montage.quantize(colors=colors - spare, method=Image.Quantize.MEDIANCUT).getpalette()[: 3 * (colors - spare)]
+    entries = [tuple(cut[i:i + 3]) for i in range(0, len(cut), 3)]
+    flat = {}
+    for frame in picks:
+        for count, colour in frame.getcolors(width * height) or []:
+            if count >= 100:
+                flat[colour] = max(flat.get(colour, 0), count)
+    for colour in sorted(flat, key=flat.get, reverse=True):
+        if len(entries) >= colors:
+            break
+        if min(sum((a - b) ** 2 for a, b in zip(colour, entry)) for entry in entries) > 48:
+            entries.append(colour)
+    palette = Image.new("P", (1, 1))
+    palette.putpalette([channel for entry in entries + entries[:1] * (256 - len(entries)) for channel in entry])
     indexed = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in small]
-    durations = [max(20, round(seconds * 1000 / 10) * 10) for _, seconds in merged]
+    durations = [max(20, round(min(seconds, max_pause or seconds) * 1000 / 10) * 10) for _, seconds in merged]
     indexed[0].save(out, save_all=True, append_images=indexed[1:], duration=durations, loop=0, optimize=False, disposal=1)
     return len(indexed), sum(durations) / 1000
 
@@ -148,6 +188,10 @@ async def main():
     parser.add_argument("--colors", type=int, default=192)
     parser.add_argument("--hold", type=float, default=2.0, help="seconds to stay on each finished result")
     parser.add_argument("--tour", action="store_true", help="end with a short look at comparing and editing")
+    parser.add_argument("--max-pause", type=float, metavar="SECONDS",
+                        help="shorten any moment where nothing changes to this long, such as a model loading")
+    parser.add_argument("--ask", action="append", default=[], metavar="REQUEST",
+                        help="then ask the assistant this (needs Ollama); may be given more than once")
     args = parser.parse_args()
 
     browser = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
@@ -171,14 +215,14 @@ async def main():
                 raise SystemExit("Chromium did not start.")
             tab = next(tab for tab in tabs if tab["type"] == "page")
             async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=None) as socket:
-                frames = await record(Page(socket), args.url, args.images, size, args.hold, args.tour)
+                frames = await record(Page(socket), args.url, args.images, size, args.hold, args.tour, args.ask)
         finally:
             process.terminate()
             process.wait(timeout=10)
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    count, seconds = write_gif(frames, out, args.width, args.colors)
+    count, seconds = write_gif(frames, out, args.width, args.colors, args.max_pause)
     print(f"{out}: {count} frames, {seconds:.1f} s, {out.stat().st_size / 2**20:.2f} MB")
 
 

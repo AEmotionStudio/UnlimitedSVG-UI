@@ -501,8 +501,10 @@ def test_the_card_is_handed_back_and_forth():
     with card.conversion(said.append):
         assert state["up"] and state["launched"] == 2
     assert unloaded == ["small-model", "other-model"] and card.status()["model"] is None
-    card.shutdown()
-    assert not state["up"] and state["stopped"] == 2
+    with card.assistant("last-model"):
+        pass
+    card.shutdown()                                          # stops the model server and frees the assistant's model
+    assert not state["up"] and state["stopped"] == 2 and unloaded[-1] == "last-model"
 
 
 def test_the_card_never_stops_what_it_did_not_start():
@@ -530,6 +532,10 @@ def test_the_card_explains_when_it_cannot_load():
         with crowded.conversion():
             pass
     assert "launched" not in state and "Only 2000 MiB" in crowded.status()["note"]
+    crowded.loaded = lambda: ["some-model"]
+    with pytest.raises(gpu.CardError, match="'ollama stop some-model' frees it"):
+        with crowded.conversion():
+            pass
     dying, _, _ = make_card(state, launch=lambda: FakeEngineProcess(state, dies=True))
     with pytest.raises(gpu.CardError, match="stopped while starting"):
         with dying.conversion():
@@ -544,6 +550,9 @@ class FakeOllama(ScriptedModel):
 
     def unload(self, name):
         pass
+
+    def loaded(self):
+        return []
 
 
 def assistant_client(tmp_path, model):

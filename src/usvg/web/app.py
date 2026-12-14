@@ -105,6 +105,7 @@ class Workspace:
         self.ollama = ollama or agent.Ollama()
         self.card = card or Card(lambda: make_engine().healthy())
         self.card.unload, self.card.on_change = self.ollama.unload, self.announce_card
+        self.card.loaded = self.ollama.loaded
         self.assisting = None             # {"job", "stop"} while the assistant is working
         self._assist_guard = threading.Lock()
         self.live = {}                    # job id -> Live, while that job is generating

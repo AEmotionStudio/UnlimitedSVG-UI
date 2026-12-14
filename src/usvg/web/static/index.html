@@ -58,10 +58,11 @@
 
     <div class="editbar" id="editbar" role="toolbar" aria-label="Arrange the selection" hidden>
       <span class="set" aria-label="Order">
-        <button type="button" data-order="front" title="Draw this over everything else in its layer">To front</button>
-        <button type="button" data-order="forward" title="One step up  ]">Forward</button>
-        <button type="button" data-order="backward" title="One step down  [">Backward</button>
-        <button type="button" data-order="back" title="Draw this under everything except the background">To back</button>
+        <span class="soft">Order</span>
+        <button type="button" class="icon" data-order="front" aria-label="Bring to the front" title="Bring to the front"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="outline" x="1.5" y="1.5" width="8" height="8"/><rect class="outline" x="4" y="4" width="8" height="8"/><rect x="6.5" y="6.5" width="8" height="8"/></svg></button>
+        <button type="button" class="icon" data-order="forward" aria-label="Bring forward one step" title="Bring forward one step  ]"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="outline" x="2.5" y="2.5" width="8" height="8"/><rect x="5.5" y="5.5" width="8" height="8"/></svg></button>
+        <button type="button" class="icon" data-order="backward" aria-label="Send backward one step" title="Send backward one step  ["><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="8" height="8"/><rect class="outline" x="5.5" y="5.5" width="8" height="8"/></svg></button>
+        <button type="button" class="icon" data-order="back" aria-label="Send to the back" title="Send to the back"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="8" height="8"/><rect class="outline" x="4" y="4" width="8" height="8"/><rect class="outline" x="6.5" y="6.5" width="8" height="8"/></svg></button>
       </span>
       <span class="set">
         <button type="button" id="group" title="Ctrl+G">Group</button>
