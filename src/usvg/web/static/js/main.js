@@ -8,6 +8,7 @@ import { initCanvas } from "./canvas.js";
 import { initInspector } from "./inspector.js";
 import { initRail } from "./rail.js";
 import { initStrip } from "./strip.js";
+import { initEditor } from "./editor.js";
 
 let noticeTimer;
 export function notice(text, isError = false) {
@@ -35,7 +36,10 @@ async function loadDocument() {
 function setDocument(doc) {
   state.doc = doc;
   state.docVersion += 1;
-  if (state.uid && !findNode(state.uid)) state.uid = null;
+  // Elements an edit has just made (a copy, a new group) become the selection.
+  const wanted = doc && doc.created && doc.created.length ? doc.created : state.uids;
+  state.uids = doc ? wanted.filter(uid => findNode(uid)) : [];
+  state.uid = state.uids[state.uids.length - 1] || null;
   state.hoverUid = null;
   emit("doc");
   emit("select");
@@ -45,6 +49,7 @@ export async function selectJob(id) {
   if (state.selected === id) return;
   state.selected = id;
   state.uid = null;
+  state.uids = [];
   state.doc = null;
   state.docVersion += 1;
   emit("jobs"); emit("job"); emit("doc"); emit("select");
@@ -57,10 +62,29 @@ export async function selectJob(id) {
   await loadDocument();
 }
 
-export function selectElement(uid) {
-  if (state.uid === uid) return;
-  state.uid = uid;
+// Select one element, or with `add` put it in or take it out of the current selection.
+export function selectElement(uid, { add = false } = {}) {
+  let uids;
+  if (!uid) uids = [];
+  else if (add) uids = state.uids.includes(uid) ? state.uids.filter(other => other !== uid) : [...state.uids, uid];
+  else uids = [uid];
+  selectMany(uids);
+}
+
+export function selectMany(uids) {
+  if (uids.length === state.uids.length && uids.every((uid, index) => uid === state.uids[index])) return;
+  state.uids = uids;
+  state.uid = uids[uids.length - 1] || null;
   emit("select");
+}
+
+// The selection without elements that sit inside another selected element, and without the document itself.
+export function selectionRoots() {
+  const chosen = new Set(state.uids);
+  return state.uids.filter(uid => {
+    const found = findNode(uid);
+    return found && found.trail.length && !found.trail.some(ancestor => chosen.has(ancestor.uid));
+  });
 }
 
 export function hoverElement(uid) {
@@ -105,11 +129,9 @@ export async function redo() {
 }
 
 export async function removeSelected() {
-  const found = state.uid && findNode(state.uid);
-  if (!found || !found.trail.length) return;
-  const uid = state.uid;
-  state.uid = null;
-  await edit([{ op: "remove", uid }], "Delete");
+  const uids = selectionRoots();
+  if (!uids.length) return;
+  await edit(uids.map(uid => ({ op: "remove", uid })), uids.length === 1 ? "Delete" : `Delete ${uids.length} elements`);
 }
 
 // ---- server events ------------------------------------------------------
@@ -218,7 +240,7 @@ function initKeys() {
     const command = event.ctrlKey || event.metaKey;
     if (command && event.key.toLowerCase() === "z" && !typing) { event.preventDefault(); event.shiftKey ? redo() : undo(); }
     else if (command && event.key.toLowerCase() === "y" && !typing) { event.preventDefault(); redo(); }
-    else if ((event.key === "Delete" || event.key === "Backspace") && !typing && state.uid) { event.preventDefault(); removeSelected(); }
+    else if ((event.key === "Delete" || event.key === "Backspace") && !typing && state.uids.length) { event.preventDefault(); removeSelected(); }
     else if (event.key === "Escape" && !typing) selectElement(null);
   });
 }
@@ -230,6 +252,7 @@ initCanvas();
 initInspector();
 initRail();
 initStrip();
+initEditor();
 on("doc", () => {
   $("undo").disabled = !(state.doc && state.doc.undo);
   $("redo").disabled = !(state.doc && state.doc.redo);

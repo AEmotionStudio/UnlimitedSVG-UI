@@ -361,3 +361,156 @@ def test_live_preview_carries_the_tail_of_the_source():
     assert event["type"] == "preview" and event["job"] == "job" and event["attempt"] == 1
     assert event["code"] == text[-web.CODE_TAIL:] and event["code_cut"] is True
     assert repair.parses(event["svg"])
+
+
+# --- editor operations ---------------------------------------------------------
+
+def _layers(document):
+    return [node for node in document.outline()["children"] if node["tag"] == "g"]
+
+
+def _roundtrip(document, operations):
+    """Apply, check the document changed, undo, check it is exactly as before, and redo."""
+    before = document.to_svg()
+    history = ops.History()
+    history.apply(document, operations, "Edit")
+    after = document.to_svg()
+    assert after != before
+    history.undo(document)
+    assert document.to_svg() == before
+    history.redo(document)
+    assert document.to_svg() == after
+    return after
+
+
+def test_move_scale_and_rotate_combine_into_one_transform():
+    document = ops.Document(FLOWCHART)
+    layer = _layers(document)[2]["uid"]
+    _roundtrip(document, [{"op": "move", "uid": layer, "dx": 10, "dy": -5}])
+    assert document.find(layer).get("transform") == "translate(10 -5)"
+    document.apply([{"op": "move", "uid": layer, "dx": 5, "dy": 5}])
+    assert document.find(layer).get("transform") == "translate(15 0)"
+    document.apply([{"op": "scale", "uid": layer, "sx": 2, "cx": 100, "cy": 100}])
+    assert document.find(layer).get("transform") == "matrix(2 0 0 2 -70 -100)"
+    document.apply([{"op": "rotate", "uid": layer, "degrees": 90, "cx": 0, "cy": 0}])
+    assert document.find(layer).get("transform") == "matrix(0 2 -2 0 100 -70)"
+    document.apply([{"op": "move", "uid": layer, "dx": -15, "dy": 0}, {"op": "move", "uid": layer, "dx": 15, "dy": 0}])
+    assert repair.parses(document.to_svg(export=True))
+
+
+def test_a_move_that_cancels_out_leaves_no_transform():
+    document = ops.Document(FLOWCHART)
+    layer = _layers(document)[2]["uid"]
+    document.apply([{"op": "move", "uid": layer, "dx": 4, "dy": 4}, {"op": "move", "uid": layer, "dx": -4, "dy": -4}])
+    assert document.find(layer).get("transform") is None
+
+
+def test_moving_changes_the_picture_and_only_that_layer():
+    document = ops.Document(FLOWCHART)
+    layer = _layers(document)[2]["uid"]
+    document.apply([{"op": "move", "uid": layer, "dx": 150, "dy": 0}])
+    assert not score.same_picture(FLOWCHART, document.to_svg(export=True))
+    assert sum("transform" in element.attrib for element in document.root.iter()) == 1
+
+
+def test_reorder_respects_the_background():
+    document = ops.Document(FLOWCHART)
+    names = lambda: [node["id"] for node in _layers(document)]
+    start = names()
+    assert start[0] == "background"
+    top = _layers(document)[-1]["uid"]
+    _roundtrip(document, [{"op": "reorder", "uid": top, "to": "back"}])
+    assert names() == [start[0], start[-1]] + start[1:-1]            # behind everything but the background
+    assert document.apply([{"op": "reorder", "uid": top, "to": "back"}]) == []    # already there
+    document.apply([{"op": "reorder", "uid": top, "to": "forward"}])
+    assert names()[2] == start[-1]
+    document.apply([{"op": "reorder", "uid": top, "to": "front"}])
+    assert names() == start
+
+
+def test_group_and_ungroup_keep_the_picture():
+    document = ops.Document(FLOWCHART)
+    original = document.to_svg(export=True)
+    layers = _layers(document)
+    chosen = [layers[4]["uid"], layers[2]["uid"]]
+    grouped = _roundtrip(document, [{"op": "group", "uids": chosen, "name": "pair"}])
+    group = next(node for node in _layers(document) if node["id"] == "pair")
+    assert [child["uid"] for child in group["children"]] == [layers[2]["uid"], layers[4]["uid"]]
+    document.apply([{"op": "move", "uid": group["uid"], "dx": 30, "dy": 0}])
+    document.apply([{"op": "move", "uid": group["uid"], "dx": -30, "dy": 0}])
+    assert "pair" in grouped
+
+    # Ungrouping a model layer hands its styling down to its members.
+    styled = next(node for node in _layers(document) if node["id"] == "flow-connectors")
+    fill = document.find(styled["uid"]).get("fill")
+    document.apply([{"op": "move", "uid": styled["uid"], "dx": 7, "dy": 0}])
+    moved = document.to_svg(export=True)
+    document.apply([{"op": "ungroup", "uid": styled["uid"]}])
+    members = [document.find(uid) for uid in document.created]
+    assert members and all(member.get("fill") == fill and member.get("transform") == "translate(7 0)" for member in members)
+    assert score.same_picture(moved, document.to_svg(export=True), threshold=0.999)
+    assert not score.same_picture(original, moved, threshold=0.9999)
+
+
+def test_duplicate_gets_new_uids_and_names():
+    document = ops.Document(FLOWCHART)
+    layer = _layers(document)[2]
+    _roundtrip(document, [{"op": "duplicate", "uid": layer["uid"], "dx": 20, "dy": 20}])
+    twin = next(element for element in document.root.iter() if element.get("id") == f"{layer['id']}-copy")
+    assert twin.get("id") == f"{layer['id']}-copy" and twin.get("transform") == "translate(20 20)"
+    uids = [element.get(ops.UID) for element in document.root.iter()]
+    ids = [element.get("id") for element in document.root.iter() if element.get("id")]
+    assert len(uids) == len(set(uids)) and len(ids) == len(set(ids))
+    document.apply([{"op": "duplicate", "uid": layer["uid"]}])
+    assert document.find(document.created[0]).get("id") == f"{layer['id']}-copy2"
+
+
+def test_stroke_width_and_opacity():
+    document = ops.Document(FLOWCHART)
+    layer = _layers(document)[2]["uid"]
+    _roundtrip(document, [{"op": "set_stroke_width", "uid": layer, "value": 2.5}, {"op": "set_opacity", "uid": layer, "value": 0.4}])
+    element = document.find(layer)
+    assert element.get("stroke-width") == "2.5" and element.get("opacity") == "0.4"
+    document.apply([{"op": "set_opacity", "uid": layer, "value": 1}])
+    assert document.find(layer).get("opacity") is None
+
+
+@pytest.mark.parametrize("operation", [
+    {"op": "move", "uid": "e1", "dx": 1, "dy": 1},
+    {"op": "move", "uid": "e3", "dx": "far", "dy": 1},
+    {"op": "move", "uid": "e3", "dx": float("inf"), "dy": 1},
+    {"op": "transform", "uid": "e3", "matrix": [1, 0, 0, 1]},
+    {"op": "transform", "uid": "e3", "matrix": [0, 0, 0, 0, 0, 0]},
+    {"op": "scale", "uid": "e3", "sx": 0},
+    {"op": "reorder", "uid": "e3", "to": "sideways"},
+    {"op": "group", "uids": []},
+    {"op": "group", "uids": ["e3", "e3"]},
+    {"op": "group", "uids": ["e3", "e1"]},
+    {"op": "group", "uids": ["e3"], "name": "bad name"},
+    {"op": "ungroup", "uid": "e3"},
+    {"op": "set_opacity", "uid": "e3", "value": 3},
+    {"op": "set_stroke_width", "uid": "e3", "value": -1},
+    {"op": "_replace", "uid": "e1", "xml": "<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"},
+])
+def test_bad_editor_operations_are_refused(operation):
+    document = ops.Document(FLOWCHART)
+    original = document.to_svg()
+    with pytest.raises(ops.OperationError):
+        document.apply([operation])
+    assert document.to_svg() == original
+
+
+def test_editor_operations_through_the_api(tmp_path):
+    client = _client(tmp_path, ScriptedEngine(FLOWCHART))
+    job, = _upload(client, "a.png")
+    _wait(client, job)
+    document = client.get(f"/api/jobs/{job}/document").json()
+    layers = [node for node in document["outline"]["children"] if node["tag"] == "g"]
+    reply = client.post(f"/api/jobs/{job}/ops", json={"label": "Duplicate", "ops": [
+        {"op": "duplicate", "uid": layers[2]["uid"], "dx": 12, "dy": 12}]}).json()
+    assert len(reply["created"]) == 1 and reply["undo"] == "Duplicate"
+    moved = client.post(f"/api/jobs/{job}/ops", json={"label": "Move", "ops": [
+        {"op": "transform", "uid": reply["created"][0], "matrix": [1, 0, 0, 1, 5, 5]}]}).json()
+    assert 'transform="translate(17 17)"' in moved["svg"]
+    assert client.post(f"/api/jobs/{job}/undo").json()["created"] == []
+    assert client.post(f"/api/jobs/{job}/undo").json()["svg"] == document["svg"]

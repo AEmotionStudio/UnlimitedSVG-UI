@@ -222,7 +222,8 @@ class Workspace:
         return {"svg": document.to_svg(), "outline": document.outline(), "colours": document.colours(),
                 "texts": document.texts(),
                 "undo": history.undo_stack[-1]["label"] if history.undo_stack else None,
-                "redo": history.redo_stack[-1]["label"] if history.redo_stack else None}
+                "redo": history.redo_stack[-1]["label"] if history.redo_stack else None,
+                "created": document.created}
 
     def export_svg(self, job_id):
         with self.lock(job_id):

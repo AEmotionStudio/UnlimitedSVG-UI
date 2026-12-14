@@ -43,13 +43,14 @@ function layerRow(node) {
   const children = node.children || [];
   const open = expanded.has(node.uid);
   const paint = [node.fill, node.stroke].find(value => value && value !== "none" && !value.startsWith("url("));
-  const row = el("div", { class: "row" + (node.uid === state.uid ? " selected" : "") + (node.hidden ? " is-hidden" : ""),
+  const row = el("div", { class: "row" + (state.uids.includes(node.uid) ? " selected" : "") + (node.hidden ? " is-hidden" : ""),
                           onpointerenter: () => hoverElement(node.uid), onpointerleave: () => hoverElement(null) },
     children.length
       ? el("button", { type: "button", class: "twist", "aria-expanded": String(open), "aria-label": open ? "Close this layer" : "Open this layer",
                        onclick: () => { open ? expanded.delete(node.uid) : expanded.add(node.uid); renderTree(); } }, open ? "▾" : "▸")
       : el("span", { class: "twist" }),
-    el("button", { type: "button", class: "name" + (node.id ? "" : " unnamed"), onclick: () => selectElement(node.uid) }, nodeLabel(node)),
+    el("button", { type: "button", class: "name" + (node.id ? "" : " unnamed"), title: "Click to select. Shift+click to select several.",
+                   onclick: event => selectElement(node.uid, { add: event.shiftKey || event.ctrlKey || event.metaKey }) }, nodeLabel(node)),
     children.length ? el("span", { class: "count" }, String(countDrawn(node))) : null,
     paint ? el("span", { class: "dot", style: `background:${paint}`, title: paint }) : null,
     el("button", { type: "button", class: "eye", "aria-pressed": String(!!node.hidden),
@@ -76,7 +77,18 @@ function renderSelection() {
   const found = state.uid && findNode(state.uid);
   box.hidden = !found;
   if (!found) { box.replaceChildren(); return; }
+  if (state.uids.length > 1) {
+    box.replaceChildren(
+      el("p", {}, `${state.uids.length} elements selected. Drag them on the canvas, or use the bar above it to arrange them.`),
+      el("div", { class: "buttons" }, el("button", { type: "button", onclick: () => selectElement(null) }, "Deselect")));
+    return;
+  }
   const { node } = found, label = nodeLabel(node);
+  const number = (text, value, attributes, apply) => {
+    const input = el("input", { type: "number", value, "aria-label": text, ...attributes });
+    input.onchange = () => { if (input.value !== "" && Number.isFinite(Number(input.value))) apply(Number(input.value)); };
+    return el("label", { class: "field" }, text, input);
+  };
   const name = el("input", { type: "text", value: node.id || "", placeholder: "Not named", "aria-label": "Layer name", spellcheck: false });
   name.onchange = async () => {
     const wanted = name.value.trim().replace(/\s+/g, "-");
@@ -88,6 +100,10 @@ function renderSelection() {
     el("label", { class: "field" }, "Name", name),
     colourField("Fill", node.fill, value => edit([{ op: "set_fill", uid: node.uid, value }], `Fill of ${label}`)),
     colourField("Stroke", node.stroke, value => edit([{ op: "set_stroke", uid: node.uid, value }], `Stroke of ${label}`)),
+    number("Stroke width", node.stroke_width ?? "", { min: 0, step: 0.5, placeholder: "inherited" },
+           value => edit([{ op: "set_stroke_width", uid: node.uid, value }], `Stroke width of ${label}`)),
+    number("Opacity %", Math.round((node.opacity === null ? 1 : Number(node.opacity)) * 100), { min: 0, max: 100, step: 5 },
+           value => edit([{ op: "set_opacity", uid: node.uid, value: Math.min(100, Math.max(0, value)) / 100 }], `Opacity of ${label}`)),
     el("div", { class: "buttons" },
       el("button", { type: "button", onclick: () => edit([{ op: "set_visible", uid: node.uid, visible: !!node.hidden }], `${node.hidden ? "Show" : "Hide"} ${label}`) }, node.hidden ? "Show" : "Hide"),
       el("button", { type: "button", onclick: removeSelected }, "Delete"),
@@ -102,8 +118,12 @@ function revealInTree() {
     if (changed) { renderTree(); }
   }
   for (const row of $("tree").querySelectorAll(".row.selected")) row.classList.remove("selected");
-  const item = state.uid && $("tree").querySelector(`li[data-uid="${CSS.escape(state.uid)}"] > .row`);
-  if (item) { item.classList.add("selected"); if (tab === "layers") item.scrollIntoView({ block: "nearest" }); }
+  for (const uid of state.uids) {
+    const item = $("tree").querySelector(`li[data-uid="${CSS.escape(uid)}"] > .row`);
+    if (!item) continue;
+    item.classList.add("selected");
+    if (uid === state.uid && tab === "layers") item.scrollIntoView({ block: "nearest" });
+  }
 }
 
 // ---- colours and text -------------------------------------------------------

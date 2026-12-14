@@ -73,6 +73,7 @@ drag to pan.
 | Side by side | Image and SVG next to each other |
 | Overlay | SVG over the image at an opacity you set |
 | Differences | The SVG with its differences from the image tinted red |
+| SVG only | The SVG alone, the clearest view for editing |
 
 Areas the check found different are outlined; click one to zoom to it.
 
@@ -81,12 +82,28 @@ higher temperature. Every attempt is kept and shown under the canvas with its
 score. Click one to use it, or press Try again for another. You can cancel a
 conversion while it runs.
 
-**Edit.** Click anything on the SVG to select it, or use the inspector on the
-right:
+**Edit.** The SVG on the canvas is live: click a shape to select its layer,
+then work on it directly. Editing is available in every mode except
+Differences.
+
+| To | Do this |
+| --- | --- |
+| Select | Click a layer. Shift+click adds or removes one. Ctrl+A selects all |
+| Select a shape inside a layer | Double-click it, or Ctrl+click |
+| Move | Drag the selection (Shift keeps it to one axis), or use the arrow keys (Shift moves 10 units) |
+| Resize | Drag a handle on the selection box; Shift on a corner keeps the proportions |
+| Rotate | Drag the round handle above the box; Shift turns in 15° steps |
+| Change the order | To front, Forward, Backward, To back, or `]` and `[` |
+| Group, ungroup | Ctrl+G, Ctrl+Shift+G |
+| Duplicate, delete | Ctrl+D, Delete |
+| Align | Select two or more, then use the align buttons |
+| Pan when shapes are in the way | Hold Space and drag, or drag with the middle button |
+
+The inspector on the right works on the same document:
 
 | Tab | What you can do |
 | --- | --- |
-| Layers | See the SVG's named groups; hide, rename or delete them; set fill and stroke of the selection |
+| Layers | See the SVG's named groups; hide, rename or delete them; set the fill, stroke, stroke width and opacity of the selection |
 | Colours | Change a colour everywhere it is used |
 | Text | Reword any text |
 | Code | Read the source; click a tag to select that element; copy the SVG |
@@ -94,6 +111,9 @@ right:
 Every edit can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z), and edits are
 saved as you go. After editing, "Check against the image" scores the result
 again.
+
+There is no pen tool, no editing of a path's points and no combining of
+shapes.
 
 **Export.** Download the SVG, a PNG at the width you choose, or every finished
 conversion as a zip.

@@ -35,6 +35,7 @@
         <button type="button" role="radio" data-mode="side">Side by side</button>
         <button type="button" role="radio" data-mode="overlay">Overlay</button>
         <button type="button" role="radio" data-mode="diff">Differences</button>
+        <button type="button" role="radio" data-mode="svg">SVG only</button>
       </div>
       <label class="opacity" id="opacity-box" hidden>SVG opacity <input id="opacity" type="range" min="0" max="100" value="50"></label>
       <span class="spacer"></span>
@@ -45,6 +46,30 @@
         <output id="zoom-level">100%</output>
         <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
         <button id="fit" type="button">Fit</button>
+      </span>
+    </div>
+
+    <div class="editbar" id="editbar" role="toolbar" aria-label="Arrange the selection" hidden>
+      <span class="set" aria-label="Order">
+        <button type="button" data-order="front" title="Draw this over everything else in its layer">To front</button>
+        <button type="button" data-order="forward" title="One step up  ]">Forward</button>
+        <button type="button" data-order="backward" title="One step down  [">Backward</button>
+        <button type="button" data-order="back" title="Draw this under everything except the background">To back</button>
+      </span>
+      <span class="set">
+        <button type="button" id="group" title="Ctrl+G">Group</button>
+        <button type="button" id="ungroup" title="Ctrl+Shift+G">Ungroup</button>
+        <button type="button" id="duplicate" title="Ctrl+D">Duplicate</button>
+        <button type="button" id="delete" title="Delete">Delete</button>
+      </span>
+      <span class="set" id="align" aria-label="Align the selected elements with each other">
+        <span class="soft">Align</span>
+        <button type="button" class="icon" data-align="left" aria-label="Align left edges" title="Align left edges"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1v14"/><rect x="3" y="3" width="9" height="4"/><rect x="3" y="9" width="6" height="4"/></svg></button>
+        <button type="button" class="icon" data-align="centre" aria-label="Centre left to right" title="Centre left to right"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14"/><rect x="3.5" y="3" width="9" height="4"/><rect x="5" y="9" width="6" height="4"/></svg></button>
+        <button type="button" class="icon" data-align="right" aria-label="Align right edges" title="Align right edges"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 1v14"/><rect x="4" y="3" width="9" height="4"/><rect x="7" y="9" width="6" height="4"/></svg></button>
+        <button type="button" class="icon" data-align="top" aria-label="Align top edges" title="Align top edges"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h14"/><rect x="3" y="3" width="4" height="9"/><rect x="9" y="3" width="4" height="6"/></svg></button>
+        <button type="button" class="icon" data-align="middle" aria-label="Centre top to bottom" title="Centre top to bottom"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h14"/><rect x="3" y="3.5" width="4" height="9"/><rect x="9" y="5" width="4" height="6"/></svg></button>
+        <button type="button" class="icon" data-align="bottom" aria-label="Align bottom edges" title="Align bottom edges"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 14h14"/><rect x="3" y="4" width="4" height="9"/><rect x="9" y="7" width="4" height="6"/></svg></button>
       </span>
     </div>
 
@@ -61,7 +86,11 @@
         </div>
       </div>
       <div class="select-box" id="hover-box" hidden></div>
-      <div class="select-box selected" id="select-box" hidden><i></i><i></i><i></i><i></i></div>
+      <div class="select-box selected" id="select-box" hidden>
+        <b data-handle="rotate" title="Drag to rotate. Hold Shift for steps of 15 degrees."></b>
+        <b data-handle="nw"></b><b data-handle="n"></b><b data-handle="ne"></b><b data-handle="e"></b>
+        <b data-handle="se"></b><b data-handle="s"></b><b data-handle="sw"></b><b data-handle="w"></b>
+      </div>
       <div class="empty" id="empty">
         <strong>Drop images here</strong>
         <span>Screenshots, slides, flat logos and icons convert well. Photos and handwriting do not.</span>

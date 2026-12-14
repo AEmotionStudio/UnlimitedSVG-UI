@@ -10,6 +10,8 @@ An operation is a plain dict, `{"op": "set_fill", "uid": "e7", "value": "#ff0000
 so it can travel as JSON.
 """
 
+import copy
+import math
 import re
 from xml.etree import ElementTree
 
@@ -23,6 +25,50 @@ _COLOUR = re.compile(r"^(#[0-9a-fA-F]{3,4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|[a-zA
                      r"|rgba?\([\d\s.,%/]+\)|hsla?\([\d\s.,%/a-z]+\)|url\(#[\w.:-]+\))$")
 _NAME = re.compile(r"^[A-Za-z_][\w.-]{0,63}$")
 _NOT_COLOURS = {"none", "transparent", "currentcolor", "inherit"}
+_MATRIX = re.compile(r"^\s*matrix\(\s*((?:[-+0-9.eE]+[\s,]*){6})\)\s*$")
+_TRANSLATE = re.compile(r"^\s*translate\(\s*([-+0-9.eE]+)(?:[\s,]+([-+0-9.eE]+))?\s*\)\s*$")
+# A group carrying one of these cannot be dissolved without changing the picture.
+_GROUP_ONLY = ("clip-path", "mask", "filter", "opacity")
+ORDERS = ("front", "forward", "backward", "back")
+
+
+def _number(value):
+    """A number as short text: 12, 0.5, -3.25."""
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+def _multiply(m, n):
+    """The matrix that applies n first, then m. Each is [a, b, c, d, e, f] as in SVG's matrix()."""
+    a1, b1, c1, d1, e1, f1 = m
+    a2, b2, c2, d2, e2, f2 = n
+    return [a1 * a2 + c1 * b2, b1 * a2 + d1 * b2, a1 * c2 + c1 * d2, b1 * c2 + d1 * d2,
+            a1 * e2 + c1 * f2 + e1, b1 * e2 + d1 * f2 + f1]
+
+
+def _apply_matrix(matrix, existing):
+    """The transform attribute for `existing` followed by `matrix`."""
+    if existing:
+        simple = _MATRIX.match(existing)
+        shift = _TRANSLATE.match(existing)
+        if simple:
+            matrix = _multiply(matrix, [float(part) for part in re.split(r"[\s,]+", simple.group(1).strip())])
+        elif shift:
+            matrix = _multiply(matrix, [1, 0, 0, 1, float(shift.group(1)), float(shift.group(2) or 0)])
+        else:
+            return f"matrix({' '.join(_number(value) for value in matrix)}) {existing.strip()}"
+    if all(abs(value - unit) < 1e-9 for value, unit in zip(matrix, (1, 0, 0, 1, 0, 0))):
+        return None
+    if all(abs(value - unit) < 1e-9 for value, unit in zip(matrix[:4], (1, 0, 0, 1))):
+        return f"translate({_number(matrix[4])} {_number(matrix[5])})"
+    return f"matrix({' '.join(_number(value) for value in matrix)})"
+
+
+def _finite(*values):
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise OperationError("Positions, sizes and angles must be numbers.")
+    return [float(value) for value in values]
 
 
 class OperationError(ValueError):
@@ -55,6 +101,7 @@ class Document:
         numbers = [int(element.get(UID)[1:]) for element in self.root.iter()
                    if re.fullmatch(r"e\d+", element.get(UID, ""))]
         self._next = max(numbers, default=0) + 1
+        self.created = []         # uids of elements made by the operations applied last
         for element in self.root.iter():
             if not re.fullmatch(r"e\d+", element.get(UID, "")):
                 self._stamp(element)
@@ -94,7 +141,8 @@ class Document:
             paint = {name: element.get(name, inherited[name]) for name in ("fill", "stroke")}
             node = {"uid": element.get(UID), "tag": tag, "id": element.get("id"),
                     "fill": paint["fill"], "stroke": paint["stroke"],
-                    "hidden": element.get("display") == "none"}
+                    "hidden": element.get("display") == "none",
+                    "stroke_width": element.get("stroke-width"), "opacity": element.get("opacity")}
             if tag in TEXT_TAGS:
                 node["text"] = "".join(element.itertext()).strip()
                 node["editable"] = len(element) == 0
@@ -232,19 +280,205 @@ class Document:
         container.insert(index, element)
         return [{"op": "remove", "uid": element.get(UID)}]
 
+    def op_set_stroke_width(self, uid, value):
+        value, = _finite(value)
+        if value < 0:
+            raise OperationError("A stroke width cannot be negative.")
+        return self._set_attribute(uid, "stroke-width", _number(value))
+
+    def op_set_opacity(self, uid, value):
+        value, = _finite(value)
+        if not 0 <= value <= 1:
+            raise OperationError("Opacity runs from 0 (invisible) to 1 (solid).")
+        return self._set_attribute(uid, "opacity", None if value == 1 else _number(value))
+
+    # ---- geometry ---------------------------------------------------------
+    # All in the coordinates of the element's parent, which for model output are the document's own.
+
+    def _movable(self, uid):
+        element = self.find(uid)
+        if element is self.root:
+            raise OperationError("The document itself cannot be moved; move its layers.")
+        return element
+
+    def op_transform(self, uid, matrix):
+        """Apply a matrix [a, b, c, d, e, f] on top of whatever transform the element has."""
+        if not isinstance(matrix, (list, tuple)) or len(matrix) != 6:
+            raise OperationError("A matrix is six numbers: a, b, c, d, e, f.")
+        matrix = _finite(*matrix)
+        if abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]) < 1e-9:
+            raise OperationError("That would flatten the element to nothing.")
+        element = self._movable(uid)
+        return self._set_attribute(uid, "transform", _apply_matrix(matrix, element.get("transform")))
+
+    def op_move(self, uid, dx, dy):
+        dx, dy = _finite(dx, dy)
+        return self.op_transform(uid, [1, 0, 0, 1, dx, dy])
+
+    def op_scale(self, uid, sx, sy=None, cx=0, cy=0):
+        """Scale by sx and sy (sy defaults to sx) keeping the point (cx, cy) where it is."""
+        sx, sy, cx, cy = _finite(sx, sx if sy is None else sy, cx, cy)
+        return self.op_transform(uid, [sx, 0, 0, sy, cx - sx * cx, cy - sy * cy])
+
+    def op_rotate(self, uid, degrees, cx=0, cy=0):
+        """Turn clockwise by `degrees` around the point (cx, cy)."""
+        degrees, cx, cy = _finite(degrees, cx, cy)
+        cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        return self.op_transform(uid, [cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy])
+
+    # ---- structure --------------------------------------------------------
+    # These undo by putting back a saved copy of the parent, uids included.
+
+    def _saved(self, element):
+        tail, element.tail = element.tail, None
+        xml = ElementTree.tostring(element, encoding="unicode")
+        element.tail = tail
+        return [{"op": "_replace", "uid": element.get(UID), "xml": xml}]
+
+    def op__replace(self, uid, xml):
+        target = self.find(uid)
+        undo = self._saved(target)
+        fresh = ElementTree.fromstring(xml)
+        if target is self.root:
+            self.root = fresh
+        else:
+            parent, index = self._parent_of(target)
+            fresh.tail = target.tail
+            parent[index] = fresh
+        return undo
+
+    def _floor(self, parent):
+        """Lowest position a layer may take: above definitions and above a layer named background."""
+        floor = 0
+        for child in parent:
+            if _local(child.tag) == "defs" or (child.get("id") or "").lower() == "background":
+                floor += 1
+            else:
+                break
+        return floor
+
+    def op_reorder(self, uid, to):
+        """Change what an element is drawn over: front, forward, backward or back, among its siblings."""
+        if to not in ORDERS:
+            raise OperationError(f"Order is one of: {', '.join(ORDERS)}.")
+        element = self._movable(uid)
+        parent, index = self._parent_of(element)
+        floor, top = min(self._floor(parent), index), len(parent) - 1
+        target = {"front": top, "forward": min(index + 1, top), "backward": max(index - 1, floor), "back": floor}[to]
+        if target == index:
+            return []
+        undo = self._saved(parent)
+        parent.remove(element)
+        tail_holder = parent[target - 1] if target and len(parent) >= target else None
+        parent.insert(target, element)
+        # Keep the indentation tidy: the element takes the whitespace of the slot it moves into.
+        element.tail = tail_holder.tail if tail_holder is not None else parent.text
+        return undo
+
+    def op_group(self, uids, name=None):
+        """Put elements that share a parent into a new group, where the lowest of them was."""
+        if not isinstance(uids, list) or not uids or len(set(uids)) != len(uids):
+            raise OperationError("Name the elements to group, each once.")
+        elements = [self._movable(uid) for uid in uids]
+        places = [self._parent_of(element) for element in elements]
+        parent = places[0][0]
+        if any(place[0] is not parent for place in places):
+            raise OperationError("Only elements in the same layer can be grouped.")
+        if name is not None:
+            if not (isinstance(name, str) and _NAME.match(name)):
+                raise OperationError("A name starts with a letter and uses letters, digits, '-', '_' or '.'.")
+            if any(other.get("id") == name for other in self.root.iter()):
+                raise OperationError(f"Another element is already named {name}.")
+        undo = self._saved(parent)
+        ordered = sorted(zip((place[1] for place in places), elements), key=lambda pair: pair[0])
+        group = ElementTree.Element(f"{{{SVG_NS}}}g")
+        if name:
+            group.set("id", name)
+        self._stamp(group)
+        group.tail = ordered[-1][1].tail
+        for _, element in ordered:
+            parent.remove(element)
+            group.append(element)
+        parent.insert(ordered[0][0], group)
+        self.created.append(group.get(UID))
+        return undo
+
+    def op_ungroup(self, uid):
+        """Dissolve a group. Its members take over its position, transform and inherited styling."""
+        group = self._movable(uid)
+        if _local(group.tag) != "g":
+            raise OperationError("Only a group can be ungrouped.")
+        if not len(group):
+            raise OperationError("This group is empty; delete it instead.")
+        blocking = [name for name in _GROUP_ONLY if group.get(name)]
+        if blocking:
+            raise OperationError(f"This group has a {blocking[0]} that applies to it as a whole, so it cannot be ungrouped.")
+        parent, index = self._parent_of(group)
+        undo = self._saved(parent)
+        handed_down = {key: value for key, value in group.attrib.items() if key not in ("id", "transform", UID)}
+        members = list(group)
+        parent.remove(group)
+        for offset, member in enumerate(members):
+            for key, value in handed_down.items():
+                member.attrib.setdefault(key, value)
+            if group.get("transform"):
+                member.set("transform", f"{group.get('transform')} {member.get('transform', '')}".strip())
+            parent.insert(index + offset, member)
+            self.created.append(member.get(UID))
+        members[-1].tail = group.tail
+        return undo
+
+    def op_duplicate(self, uid, dx=0, dy=0):
+        """Copy an element, placing the copy just above it, moved by (dx, dy)."""
+        dx, dy = _finite(dx, dy)
+        element = self._movable(uid)
+        parent, index = self._parent_of(element)
+        undo = self._saved(parent)
+        twin = copy.deepcopy(element)
+        taken = {other.get("id") for other in self.root.iter() if other.get("id")}
+        renamed = {}
+        for node in twin.iter():
+            self._stamp(node)
+            old = node.get("id")
+            if old:
+                number, new = 2, f"{old}-copy"
+                while new in taken:
+                    new, number = f"{old}-copy{number}", number + 1
+                taken.add(new)
+                renamed[old] = new
+                node.set("id", new)
+        for node in twin.iter():          # links inside the copy follow the copy's new names
+            for key, value in list(node.attrib.items()):
+                for old, new in renamed.items():
+                    if key in ("href", f"{{{XLINK_NS}}}href") and value == f"#{old}":
+                        node.set(key, f"#{new}")
+                    elif f"url(#{old})" in value:
+                        node.set(key, value.replace(f"url(#{old})", f"url(#{new})"))
+        if dx or dy:
+            twin.set("transform", _apply_matrix([1, 0, 0, 1, dx, dy], twin.get("transform")) or "")
+            if not twin.get("transform"):
+                del twin.attrib["transform"]
+        parent.insert(index + 1, twin)
+        self.created.append(twin.get(UID))
+        return undo
+
     # ---- applying ---------------------------------------------------------
 
-    PUBLIC = ("set_fill", "set_stroke", "replace_colour", "set_text", "rename", "set_visible", "remove")
+    PUBLIC = ("set_fill", "set_stroke", "set_stroke_width", "set_opacity", "replace_colour", "set_text",
+              "rename", "set_visible", "remove", "transform", "move", "scale", "rotate",
+              "reorder", "group", "ungroup", "duplicate")
+    INTERNAL = ("_set_attribute", "_insert", "_replace")
 
     def apply(self, operations, internal=False):
         """Apply operations in order, all or nothing. Returns the operations that undo them."""
         undo = []
+        self.created = []
         try:
             for operation in operations:
                 if not isinstance(operation, dict) or not isinstance(operation.get("op"), str):
                     raise OperationError("An operation is an object with an 'op' name.")
                 name = operation["op"]
-                if name not in self.PUBLIC and not (internal and name in ("_set_attribute", "_insert")):
+                if name not in self.PUBLIC and not (internal and name in self.INTERNAL):
                     raise OperationError(f"Unknown operation '{name}'.")
                 arguments = {key: value for key, value in operation.items() if key != "op"}
                 try:

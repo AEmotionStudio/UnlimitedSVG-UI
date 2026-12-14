@@ -1,22 +1,39 @@
-// The compare canvas: the image and the SVG in one zoomable space.
+// The compare canvas: the image and the SVG in one zoomable space, and the place where elements are
+// selected and dragged.
 //
 // Modes: slider (a divider between image and SVG), side (two sheets), overlay (SVG over the image
-// at a chosen opacity) and diff (differences tinted red). The finished SVG is placed in the page as
-// real elements, so they can be pointed at and selected; the server has already made it safe. While
-// the model is still writing, the preview is shown through <img>, which cannot run anything.
+// at a chosen opacity), diff (differences tinted red) and svg (the SVG alone). The finished SVG is
+// placed in the page as real elements, so they can be pointed at and selected; the server has
+// already made it safe. While the model is still writing, the preview is shown through <img>,
+// which cannot run anything.
 
 import { api } from "./api.js";
 import { $, el } from "./util.js";
-import { state, on, selectedMeta, isBusy } from "./state.js";
+import { state, on, emit, selectedMeta, isBusy, canEdit } from "./state.js";
 import { selectElement, hoverElement } from "./main.js";
+import { beginMove, beginHandle, dragTransform, endTransform } from "./editor.js";
 
 const SHEET = 800;         // width of a sheet in world units
 const GAP = 40;            // space between the two sheets in side mode
-const view = { x: 0, y: 0, k: 1, mode: "slider", split: 0.5, fitted: true };
-let stage, world, holder, liveImage = null, liveUrl = null, shownJob = null;
+const MODES = ["slider", "side", "overlay", "diff", "svg"];
+const view = { x: 0, y: 0, k: 1, split: 0.5, fitted: true };
+let stage, world, holder, liveImage = null, liveUrl = null, shownJob = null, spaceDown = false;
 
 const sheetHeight = () => { const meta = selectedMeta(); return meta ? SHEET * meta.height / meta.width : SHEET; };
-const worldWidth = () => (view.mode === "side" ? SHEET * 2 + GAP : SHEET);
+const worldWidth = () => (state.mode === "side" ? SHEET * 2 + GAP : SHEET);
+
+// The live element for a uid, or null.
+export const findElement = uid => (uid ? holder.querySelector(`[data-uid="${CSS.escape(uid)}"]`) : null);
+
+// The box around several elements, in viewport coordinates, or null if none of them is drawn.
+export function unionRect(uids) {
+  const rects = uids.map(findElement).filter(Boolean).map(element => element.getBoundingClientRect())
+                    .filter(rect => rect.width || rect.height);
+  if (!rects.length) return null;
+  const left = Math.min(...rects.map(rect => rect.left)), top = Math.min(...rects.map(rect => rect.top));
+  const right = Math.max(...rects.map(rect => rect.right)), bottom = Math.max(...rects.map(rect => rect.bottom));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
 
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
@@ -26,7 +43,7 @@ function applyView() {
 }
 
 function fit() {
-  const pad = 28;
+  const pad = 34;
   const width = stage.clientWidth - pad * 2, height = stage.clientHeight - pad * 2;
   if (width <= 0 || height <= 0) return;
   view.k = Math.min(width / worldWidth(), height / sheetHeight(), 4);
@@ -49,7 +66,7 @@ function zoomAt(factor, clientX, clientY) {
 
 function zoomToCell(column, row) {
   const cell = SHEET / state.grid, cellHeight = sheetHeight() / state.grid;
-  const left = (view.mode === "side" ? SHEET + GAP : 0) + column * cell;
+  const left = (state.mode === "side" ? SHEET + GAP : 0) + column * cell;
   view.k = Math.min(stage.clientWidth / (cell * 3), stage.clientHeight / (cellHeight * 3));
   view.x = stage.clientWidth / 2 - (left + cell / 2) * view.k;
   view.y = stage.clientHeight / 2 - (row * cellHeight + cellHeight / 2) * view.k;
@@ -60,21 +77,22 @@ function zoomToCell(column, row) {
 // ---- what is on the sheets ------------------------------------------------
 
 function setMode(mode) {
-  view.mode = mode;
+  state.mode = mode;
   try { localStorage.setItem("usvg-mode", mode); } catch {}
   for (const button of $("modes").children) button.setAttribute("aria-checked", String(button.dataset.mode === mode));
   stage.dataset.mode = mode;
   $("opacity-box").hidden = mode !== "overlay";
   renderLayers();
   fit();
+  emit("select");          // what can be edited depends on the mode
 }
 
 function renderLayers() {
   const meta = selectedMeta();
   const hasResult = !!meta && meta.chosen !== null && !!state.doc;
-  const mode = view.mode === "diff" && !hasResult ? "slider" : view.mode;
+  const mode = state.mode === "diff" && !hasResult ? "slider" : state.mode;
   $("sheet-image").hidden = mode !== "side";
-  $("image-b").hidden = mode === "side" || mode === "diff";
+  $("image-b").hidden = mode === "side" || mode === "diff" || mode === "svg";
   $("divider").hidden = mode !== "slider";
   $("chip-image").hidden = mode !== "slider";
   $("chip-svg").textContent = mode === "diff" ? "Differences" : "SVG";
@@ -97,7 +115,7 @@ function renderJob() {
   const meta = selectedMeta();
   $("empty").hidden = !!meta;
   world.hidden = !meta;
-  if (!meta) { shownJob = null; holder.replaceChildren(); return; }
+  if (!meta) { shownJob = null; holder.replaceChildren(); placeBoxes(); return; }
   for (const sheet of [$("sheet-image"), $("sheet-svg")]) sheet.style.height = `${sheetHeight()}px`;
   if (shownJob !== meta.id) {
     shownJob = meta.id;
@@ -149,7 +167,7 @@ function renderLive() {
 // Outlines over the areas the check found different from the image.
 function renderCells() {
   const meta = selectedMeta(), cells = $("cells");
-  const show = !!meta && !isBusy(meta) && meta.chosen !== null;
+  const show = !!meta && !isBusy(meta) && meta.chosen !== null && state.mode !== "svg";
   cells.replaceChildren();
   if (!show) return;
   for (const [column, row] of meta.flagged_cells) {
@@ -164,73 +182,130 @@ function renderCells() {
 
 // ---- selection outlines -----------------------------------------------------
 
-function placeBox(box, uid) {
-  const target = uid && !holder.hidden ? holder.querySelector(`[data-uid="${CSS.escape(uid)}"]`) : null;
-  const rect = target && target.getBoundingClientRect();
-  if (!rect || (!rect.width && !rect.height)) { box.hidden = true; return; }
+function placeBox(box, uids) {
+  const rect = !holder.hidden && uids.length ? unionRect(uids) : null;
+  if (!rect) { box.hidden = true; return; }
   const origin = stage.getBoundingClientRect();
   box.hidden = false;
   box.style.left = `${rect.left - origin.left}px`;
   box.style.top = `${rect.top - origin.top}px`;
   box.style.width = `${rect.width}px`;
   box.style.height = `${rect.height}px`;
+  box.classList.toggle("small", rect.width < 36 || rect.height < 36);
 }
 
-function placeBoxes() {
+export function placeBoxes() {
   if (!stage) return;
   const rootUid = state.doc && state.doc.outline.uid;
-  placeBox($("select-box"), state.uid !== rootUid ? state.uid : null);
-  placeBox($("hover-box"), state.hoverUid !== state.uid && state.hoverUid !== rootUid ? state.hoverUid : null);
+  const chosen = state.uids.filter(uid => uid !== rootUid);
+  $("select-box").classList.toggle("editable", canEdit());
+  placeBox($("select-box"), chosen);
+  placeBox($("hover-box"), state.hoverUid && state.hoverUid !== rootUid && !chosen.includes(state.hoverUid) ? [state.hoverUid] : []);
 }
 
 // ---- pointer ----------------------------------------------------------------
+
+// A layer that covers nearly the whole sheet is a backdrop: dragging on it pans instead of moving it.
+function isBackdrop(node) {
+  const rect = node.getBoundingClientRect(), sheet = $("sheet-svg").getBoundingClientRect();
+  return rect.width * rect.height >= 0.9 * sheet.width * sheet.height;
+}
+
+// Which element a click on `target` means. A plain click picks the whole layer (or the selected
+// element it lands in); `deep` picks the exact shape under the pointer.
+function resolveHit(target, deep) {
+  const leaf = target.closest ? target.closest("#holder svg [data-uid]") : null;
+  const svg = holder.querySelector("svg");
+  if (!leaf || !svg || !state.doc || leaf === svg) return null;
+  if (deep) return leaf.dataset.uid;
+  let layer = leaf;
+  for (let node = leaf; node !== svg; node = node.parentNode) {
+    if (state.uids.includes(node.dataset.uid)) return node.dataset.uid;
+    layer = node;
+  }
+  return isBackdrop(layer) ? null : layer.dataset.uid;
+}
 
 function initPointer() {
   let drag = null;
   stage.addEventListener("pointerdown", event => {
     if (event.button !== 0 && event.button !== 1) return;
     if (event.target.closest(".cell, .empty")) return;
-    const onDivider = !!event.target.closest("#divider");
-    drag = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false, onDivider, target: event.target };
+    const handle = event.target.closest("[data-handle]");
+    const start = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false };
+    if (handle && canEdit() && event.button === 0) {
+      drag = { ...start, kind: "handle" };
+      beginHandle(handle.dataset.handle, event);
+      event.preventDefault();
+    } else if (event.target.closest("#divider")) {
+      drag = { ...start, kind: "divider" };
+      event.preventDefault();
+    } else {
+      const deep = event.ctrlKey || event.metaKey;
+      const hit = event.button === 0 && !spaceDown && canEdit() ? resolveHit(event.target, deep) : null;
+      drag = { ...start, kind: hit ? "element" : "pan", hit, shift: event.shiftKey, wasSelected: !!hit && state.uids.includes(hit) };
+      if (hit) view.fitted = false;          // keep the sheet still while editing, even if the panels around it change size
+      if (hit && !drag.wasSelected) selectElement(hit, { add: event.shiftKey });
+    }
     stage.setPointerCapture(event.pointerId);
-    if (onDivider) event.preventDefault();
   });
+
   stage.addEventListener("pointermove", event => {
     if (!drag) {
-      const hit = event.target.closest && event.target.closest("#holder [data-uid]");
-      hoverElement(hit ? hit.dataset.uid : null);
+      hoverElement(canEdit() ? resolveHit(event.target, event.ctrlKey || event.metaKey) : null);
       return;
     }
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved && drag.kind === "element") { beginMove(drag.x, drag.y); stage.classList.add("moving"); }
     drag.moved = true;
-    if (drag.onDivider) {
+    if (drag.kind === "divider") {
       const rect = $("sheet-svg").getBoundingClientRect();
       view.split = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
       renderLayers();
-    } else {
+    } else if (drag.kind === "pan") {
       view.x = drag.vx + dx; view.y = drag.vy + dy; view.fitted = false;
       stage.classList.add("panning");
       applyView();
+    } else {
+      dragTransform(event);
+      placeBoxes();
     }
   });
+
   const end = event => {
     if (!drag) return;
     const finished = drag;
     drag = null;
-    stage.classList.remove("panning");
-    if (finished.moved || finished.onDivider || event.type === "pointercancel") return;
-    const hit = finished.target.closest && finished.target.closest("#holder [data-uid]");
-    selectElement(hit && state.doc && hit.dataset.uid !== state.doc.outline.uid ? hit.dataset.uid : null);
+    stage.classList.remove("panning", "moving");
+    const cancelled = event.type === "pointercancel";
+    if (finished.kind === "handle" || (finished.kind === "element" && finished.moved)) { endTransform(cancelled); return; }
+    if (finished.moved || finished.kind === "divider" || cancelled) return;
+    if (finished.kind === "pan") selectElement(null);
+    else if (finished.shift && finished.wasSelected) selectElement(finished.hit, { add: true });     // take it out
+    else if (!finished.shift) selectElement(finished.hit);                                           // just this one
   };
   stage.addEventListener("pointerup", end);
   stage.addEventListener("pointercancel", end);
   stage.addEventListener("pointerleave", () => { if (!drag) hoverElement(null); });
+  stage.addEventListener("dblclick", event => {
+    // The pointer is captured by the stage, so the event's own target is not the shape.
+    const under = document.elementFromPoint(event.clientX, event.clientY);
+    const leaf = canEdit() && under ? resolveHit(under, true) : null;
+    if (leaf) selectElement(leaf);
+  });
   stage.addEventListener("wheel", event => {
     if (!selectedMeta()) return;
     event.preventDefault();
     zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX, event.clientY);
   }, { passive: false });
+
+  // Hold Space to pan even when the pointer is over an element.
+  window.addEventListener("keydown", event => {
+    if (event.key !== " " || event.target.matches("input, textarea, select, button, [contenteditable]")) return;
+    spaceDown = true; stage.classList.add("panning"); event.preventDefault();
+  });
+  window.addEventListener("keyup", event => { if (event.key === " ") { spaceDown = false; if (!drag) stage.classList.remove("panning"); } });
 
   $("divider").addEventListener("keydown", event => {
     const step = { ArrowLeft: -0.02, ArrowRight: 0.02, Home: -1, End: 1 }[event.key];
@@ -245,7 +320,7 @@ export function initCanvas() {
   stage = $("stage"); world = $("world"); holder = $("holder");
   let saved = null;
   try { saved = localStorage.getItem("usvg-mode"); } catch {}
-  view.mode = ["slider", "side", "overlay", "diff"].includes(saved) ? saved : "slider";
+  state.mode = MODES.includes(saved) ? saved : "slider";
   for (const button of $("modes").children) button.onclick = () => setMode(button.dataset.mode);
   $("opacity").oninput = renderLayers;
   $("fit").onclick = fit;
@@ -260,6 +335,6 @@ export function initCanvas() {
   on("live", renderLive);
   on("select", placeBoxes);
   on("hover", placeBoxes);
-  setMode(view.mode);
+  setMode(state.mode);
   renderJob();
 }
