@@ -88,6 +88,7 @@ async def record(page, url, images, size, hold, tour):
         await page.evaluate(script)
         await capture_for(seconds=seconds)
 
+    await page.evaluate("document.querySelector('[data-mode=side]').click()")   # shows the whole drawing as it forms
     await capture_for(seconds=0.8)
     for image in images:
         document = await page.call("DOM.getDocument")
@@ -102,8 +103,7 @@ async def record(page, url, images, size, hold, tour):
 
     if tour:
         # A short look at what can be done with the result: compare, select a layer, change a colour.
-        await act("document.querySelector('[data-mode=side]').click()", 1.6)
-        await act("document.querySelector('[data-mode=slider]').click()", 0.8)
+        await act("document.querySelector('[data-mode=slider]').click()", 1.8)
         await act("document.querySelector('#tree > li:nth-child(2) .name').click()", 1.4)
         await act("document.querySelector('[data-tab=colours]').click()", 1.0)
         await act("(() => { const input = document.querySelector('#swatches input[type=color]'); input.value = '#c9245f'; "
@@ -127,7 +127,7 @@ def write_gif(frames, out, width, colors):
     height = round(merged[0][0].height * width / merged[0][0].width)
     small = [frame.resize((width, height), Image.LANCZOS) for frame, _ in merged]
     # One palette for the whole film, taken from frames spread across it so every image's colours are in it.
-    picks = small[:: max(1, len(small) // 12)] + [small[-1]]
+    picks = small[:: max(1, len(small) // 16)] + small[-40::4]
     montage = Image.new("RGB", (width, height * len(picks)))
     for row, frame in enumerate(picks):
         montage.paste(frame, (0, row * height))
@@ -144,7 +144,7 @@ async def main():
     parser.add_argument("--out", default="docs/demo.gif")
     parser.add_argument("--url", default="http://127.0.0.1:8765/")
     parser.add_argument("--viewport", default="1360x800", help="browser size, WIDTHxHEIGHT")
-    parser.add_argument("--width", type=int, default=960, help="GIF width in pixels")
+    parser.add_argument("--width", type=int, default=900, help="GIF width in pixels")
     parser.add_argument("--colors", type=int, default=192)
     parser.add_argument("--hold", type=float, default=2.0, help="seconds to stay on each finished result")
     parser.add_argument("--tour", action="store_true", help="end with a short look at comparing and editing")

@@ -26,7 +26,7 @@ from ..ops import Document, History, OperationError
 from ..prepare import flatten_alpha
 from ..repair import repair_svg
 from ..score import GRID, compare, render_png
-from ..store import Store
+from ..store import BUSY, Store
 
 MAX_UPLOAD = 25 * 2**20
 MAX_FILES = 20            # images accepted in one upload
@@ -105,7 +105,7 @@ class Workspace:
         self._locks = {}
         self._locks_guard = threading.Lock()
         for meta in store.list():         # anything left mid-run by a previous process
-            if meta["state"] in ("queued", "running"):
+            if meta["state"] in BUSY:
                 store.update(meta["id"], state="done" if meta["chosen"] is not None else "failed",
                              message="usvg was stopped before this conversion finished.")
         threading.Thread(target=self._work, daemon=True, name="usvg-worker").start()
@@ -164,9 +164,12 @@ class Workspace:
                 break
             if attempt.svg is not None:
                 store.write(job_id, f"attempt-{len(meta['attempts'])}.svg", attempt.svg)
-            meta = store.update(job_id, attempts=meta["attempts"] + [attempt.summary()])
+            last = acceptable(attempt) or temperature == temperatures[-1]
+            # "finishing" tells the page that no further attempt is coming while the result is scored.
+            meta = store.update(job_id, attempts=meta["attempts"] + [attempt.summary()],
+                                state="finishing" if last else "running")
             self.hub.publish({"type": "attempt", "job": job_id, "meta": meta})
-            if acceptable(attempt):
+            if last:
                 break
 
         best = pick_best(meta["attempts"])
@@ -264,7 +267,7 @@ def create_app(engine_url, store=None, make_engine=None):
 
     def idle(job_id):
         meta = meta_or_404(job_id)
-        if meta["state"] in ("queued", "running"):
+        if meta["state"] in BUSY:
             raise HTTPException(409, "This conversion is still running. Cancel it or wait for it to finish.")
         return meta
 
@@ -353,7 +356,7 @@ def create_app(engine_url, store=None, make_engine=None):
     def clear_jobs():
         deleted = []
         for meta in store.list():
-            if meta["state"] not in ("queued", "running"):
+            if meta["state"] not in BUSY:
                 store.delete(meta["id"])
                 deleted.append(meta["id"])
                 space.hub.publish({"type": "deleted", "job": meta["id"]})

@@ -149,7 +149,7 @@ function renderLive() {
 // Outlines over the areas the check found different from the image.
 function renderCells() {
   const meta = selectedMeta(), cells = $("cells");
-  const show = !!meta && !isBusy(meta) && meta.chosen !== null && view.mode !== "side";
+  const show = !!meta && !isBusy(meta) && meta.chosen !== null;
   cells.replaceChildren();
   if (!show) return;
   for (const [column, row] of meta.flagged_cells) {

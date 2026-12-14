@@ -75,7 +75,8 @@ export async function addFiles(files) {
   notice(images.length === 1 ? "Adding 1 image" : `Adding ${images.length} images`);
   const result = await attempt(() => api.add(images));
   if (!result) { checkEngine(); return; }
-  for (const meta of result.added) state.jobs.set(meta.id, meta);
+  // A server event about one of these may already have arrived, and is newer than this reply.
+  for (const meta of result.added) if (!state.jobs.has(meta.id)) state.jobs.set(meta.id, meta);
   notice(result.refused.length ? `Could not read: ${result.refused.join(", ")}` : "", result.refused.length > 0);
   emit("jobs");
   await selectJob(result.added[0].id);

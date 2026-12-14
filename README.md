@@ -4,10 +4,9 @@ Turns screenshots, slides, flat logos and icons into SVG you can edit, using
 Baidu's [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) model on
 your own GPU. Nothing leaves the machine.
 
-![An earlier version of the usvg web page converting three images: the image on the left, the SVG being drawn in the middle, its source streaming on the right](docs/demo.gif)
+![The usvg workspace converting three images, with the image and the SVG side by side, then selecting a layer and changing a colour](docs/demo.gif)
 
-Three real conversions on an RTX 4070, in real time. The recording shows an
-earlier, simpler page; the workspace described below has replaced it.
+Three real conversions on an RTX 4070, in real time, followed by a quick edit.
 
 The output has named groups, real `<text>` elements and few path nodes, so it
 opens cleanly in Inkscape or Figma. A tracer gives a closer picture but

@@ -20,7 +20,8 @@ export function on(name, run) { listeners.set(name, [...(listeners.get(name) || 
 export function emit(name) { for (const run of listeners.get(name) || []) run(); }
 
 export const selectedMeta = () => state.jobs.get(state.selected) || null;
-export const isBusy = meta => !!meta && (meta.state === "queued" || meta.state === "running");
+// "finishing" means generation is over and the result is being scored.
+export const isBusy = meta => !!meta && ["queued", "running", "finishing"].includes(meta.state);
 export const sortedJobs = () => [...state.jobs.values()].sort((a, b) => b.created - a.created);
 
 // Find a node of the document outline by uid, with the chain of its ancestors.

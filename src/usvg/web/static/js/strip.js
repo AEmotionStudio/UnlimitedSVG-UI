@@ -11,6 +11,7 @@ let ticker = null;
 function statusText(meta) {
   if (meta.state === "queued") return "Waiting for its turn.";
   if (meta.state === "running") return meta.attempts.length ? "Trying again" : "Converting";
+  if (meta.state === "finishing") return "Checking the result against the image";
   if (meta.chosen === null) return meta.message || "No SVG came out of this image.";
   const parts = [`Similarity to the image: ${meta.ssim.toFixed(2)}.`];
   if (meta.edited) parts.push("Edited.");
@@ -72,7 +73,7 @@ function render() {
                                 ...(hasResult ? meta.notes.map(text => [text, ""]) : [])];
   $("messages").replaceChildren(...messages.map(([text, kind]) => el("li", { class: kind }, text[0].toUpperCase() + text.slice(1))));
 
-  $("cancel").hidden = !busy;
+  $("cancel").hidden = !busy || meta.state === "finishing";
   $("retry-box").hidden = busy;
   $("check").hidden = busy || !hasResult || !meta.edited;
   $("export-box").hidden = busy || !hasResult;

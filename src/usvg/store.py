@@ -4,7 +4,8 @@ One folder per conversion under ~/.local/share/usvg/history (or $USVG_HOME):
 
     input.png        the uploaded image, flattened
     thumb.png        a small copy for lists
-    meta.json        name, state, attempts, scores, warnings
+    meta.json        name, state, attempts, scores, warnings. States: queued, running,
+                     finishing (generation over, result being scored), done, failed, cancelled
     attempt-N.svg    each attempt that produced an SVG, padding trimmed, not cleaned
     result.svg       the chosen attempt after cleanup
     doc.svg          the working document (result.svg plus edits, with element uids)
@@ -23,6 +24,7 @@ from pathlib import Path
 from PIL import Image
 
 MAX_ITEMS = 100
+BUSY = ("queued", "running", "finishing")   # states in which the worker still owns a conversion
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
 
@@ -99,7 +101,7 @@ class Store:
         removed = []
         items = self.list()
         for meta in items[self.max_items:]:
-            if meta["id"] in keep or meta["state"] in ("queued", "running"):
+            if meta["id"] in keep or meta["state"] in BUSY:
                 continue
             self.delete(meta["id"])
             removed.append(meta["id"])
