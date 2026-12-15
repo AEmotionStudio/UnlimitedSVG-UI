@@ -5,6 +5,12 @@ been released, so entries are grouped by the day the work was pushed.
 
 ## 2026-12-15
 
+If you set usvg up before this, run `./install.sh` to build the new
+environment in the folder. Your history is not moved for you: move
+`~/.local/share/usvg/history` to `data/history`. Then delete
+`~/.local/share/usvg/venv-svg-vllm`, the `.venv-svg-vllm` link to it and
+`~/.local/state/usvg`, which are no longer used.
+
 ### Added
 
 - **`install.sh`** sets everything up in one step: it checks the computer
@@ -30,8 +36,12 @@ been released, so entries are grouped by the day the work was pushed.
 - The model server turns off vLLM's FlashInfer sampler, whose first-start
   kernel build failed on paths with a space. That was the reason the
   environment had to live outside the project.
+- Only the model's weights are downloaded. Baidu's code repository is no longer
+  needed to run usvg; `third_party/README.md` says how to fetch it for reading.
 - The README's set-up section is `./install.sh`, then `./start.sh`, with what
-  each requirement is for.
+  each requirement is for, which folders usvg uses, how to update, and how to
+  use the model server from another computer through an SSH tunnel.
+- The build proposal is marked as the plan written before usvg was built.
 
 ### Fixed
 
@@ -41,6 +51,9 @@ been released, so entries are grouped by the day the work was pushed.
   always GPU 0.
 - `usvg serve --manage-engine` no longer fails on Windows for lack of
   `SIGHUP`, and a missing `serve_vllm.sh` is explained.
+- The README's example of the GPU hand-over with stand-in models gave the
+  engine address without `/v1`, which only worked because the stand-in accepts
+  any address.
 
 ## 2026-12-14
 

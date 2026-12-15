@@ -67,7 +67,7 @@ CAP="systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0"
 # Transformers path: quality, and a first look at speed and memory
 HF_HUB_OFFLINE=1 $CAP .venv-svg-hf/bin/python bench/run_hf.py --out bench/out/hf
 
-# vLLM path: start the server in one terminal (ready after about two minutes)...
+# vLLM path: start the server in one terminal (ready after about a minute).
 scripts/serve_vllm.sh        # the same thing as `usvg engine`
 # ...and run the images through it from another
 .venv-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
