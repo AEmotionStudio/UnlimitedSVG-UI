@@ -28,12 +28,18 @@ python3 bench/make_generated.py
 
 | Environment | Used for | Set up with |
 | --- | --- | --- |
-| `.venv` | Seed images, scoring, report | `uv sync` |
+| `.venv` | Seed images, scoring, report | `./install.sh` (or `uv sync`) |
+| `.venv-vllm` | Model, vLLM path | `./install.sh` |
 | `.venv-svg-hf` | Model, transformers path | Baidu's pins, below |
-| `.venv-svg-vllm` | Model, vLLM path | Baidu's pins, below |
 
-The model code and weights are fetched as described in
-[third_party/README.md](../third_party/README.md).
+`./install.sh` builds `.venv-vllm` with Baidu's pins (vLLM 0.33.0, torch
+2.14.0, cuDNN for CUDA 13) and runs `scripts/patch_vllm.py`, which sets vLLM's
+image processor to 2048 × 2048 without tiling. The patch edits one file inside
+that environment; `install.sh` applies it again on every run, so running it
+after a vLLM reinstall puts it back. It also downloads the weights, as
+described in [third_party/README.md](../third_party/README.md).
+
+The transformers environment is only for the benchmark:
 
 ```sh
 uv venv .venv-svg-hf --python 3.12
@@ -43,22 +49,11 @@ uv pip install --python .venv-svg-hf/bin/python torch==2.6.0 torchvision==0.21.0
   huggingface_hub==0.36.0
 ```
 
-The vLLM environment lives outside the project, at
-`~/.local/share/usvg/venv-svg-vllm`, with `.venv-svg-vllm` as a link to it.
-vLLM compiles a GPU kernel on first start, and that build fails when the
-environment's path contains a space, as this project's path does.
-
-```sh
-V=~/.local/share/usvg/venv-svg-vllm
-uv venv $V --python 3.12
-uv pip install --python $V/bin/python vllm==0.33.0 torch==2.14.0 \
-  nvidia-cudnn-cu13==9.24.0.43 openai==3.60.0 pillow==13.0.0
-ln -s $V .venv-svg-vllm
-```
-
-Then apply the three-setting patch from Baidu's README ("Set the server image
-processor to 2048 × 2048 without tiling") using `$V/bin/python`. It edits one
-file inside that environment and must be repeated if vLLM is reinstalled.
+vLLM's FlashInfer sampler compiles a kernel on first start, and that build
+fails when the path contains a space. `scripts/serve_vllm.sh` turns that
+sampler off (`VLLM_USE_FLASHINFER_SAMPLER=0`), so the environment can live
+inside the project folder whatever its path. Set `USVG_VLLM_VENV` to use an
+environment elsewhere.
 
 ## Runs
 
@@ -75,7 +70,7 @@ HF_HUB_OFFLINE=1 $CAP .venv-svg-hf/bin/python bench/run_hf.py --out bench/out/hf
 # vLLM path: start the server in one terminal (ready after about two minutes)...
 scripts/serve_vllm.sh        # the same thing as `usvg engine`
 # ...and run the images through it from another
-.venv-svg-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
+.venv-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
 ```
 
 The server reserves 80% of the GPU by default. Set `USVG_GPU_SHARE` to change

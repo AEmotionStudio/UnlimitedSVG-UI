@@ -15,11 +15,13 @@ from pathlib import Path
 from . import __version__
 from .convert import TEMPERATURES, convert
 from .engine import DEFAULT_URL, Engine, EngineError
+from .paths import ROOT, engine_log
 from .score import render_png
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
-ROOT = Path(__file__).resolve().parents[2]
 ENGINE_SCRIPT = ROOT / "scripts" / "serve_vllm.sh"
+MISSING_SCRIPT = (f"Missing {ENGINE_SCRIPT}. Starting the model server needs a git checkout of usvg "
+                  "set up with ./install.sh, not a package installed on its own.")
 
 
 def _engine(args):
@@ -133,9 +135,19 @@ def cmd_batch(args):
 
 
 def cmd_serve(args):
+    import shutil
+    import tempfile
+
     import uvicorn
 
+    from .paths import temp_dir
     from .web.app import create_app
+
+    # Uploads larger than a megabyte are spooled to a temporary file: keep those in this folder,
+    # and clear what an earlier run left, as ComfyUI does with its temp folder.
+    shutil.rmtree(temp_dir(), ignore_errors=True)
+    temp_dir().mkdir(parents=True, exist_ok=True)
+    tempfile.tempdir = str(temp_dir())
 
     card = None
     if args.manage_engine:
@@ -144,9 +156,9 @@ def cmd_serve(args):
 
         from .gpu import NEEDED_MIB, Card, EngineProcess
 
-        if not ENGINE_SCRIPT.exists():
-            sys.exit(f"Missing {ENGINE_SCRIPT}")
-        log = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "usvg" / "engine.log"
+        if not ENGINE_SCRIPT.exists() and not os.environ.get("USVG_ENGINE_COMMAND"):
+            sys.exit(MISSING_SCRIPT)
+        log = engine_log()
         engine = Engine(args.engine_url)
         # For development: another command to run as the model server, and how much free GPU memory to insist on.
         command = shlex.split(os.environ["USVG_ENGINE_COMMAND"]) if os.environ.get("USVG_ENGINE_COMMAND") else ["bash", str(ENGINE_SCRIPT)]
@@ -158,7 +170,8 @@ def cmd_serve(args):
         import atexit
         import signal
 
-        signal.signal(signal.SIGHUP, lambda *_: signal.raise_signal(signal.SIGTERM))
+        if hasattr(signal, "SIGHUP"):    # not on Windows
+            signal.signal(signal.SIGHUP, lambda *_: signal.raise_signal(signal.SIGTERM))
         atexit.register(card.shutdown)
     print(f"usvg workspace at http://127.0.0.1:{args.port}  (model server: {args.engine_url})")
     uvicorn.run(create_app(args.engine_url, card=card), host="127.0.0.1", port=args.port, log_level="warning")
@@ -167,8 +180,8 @@ def cmd_serve(args):
 
 def cmd_engine(args):
     if not ENGINE_SCRIPT.exists():
-        sys.exit(f"Missing {ENGINE_SCRIPT}")
-    os.execv("/usr/bin/env", ["env", "bash", str(ENGINE_SCRIPT)])
+        sys.exit(MISSING_SCRIPT)
+    os.execvp("bash", ["bash", str(ENGINE_SCRIPT)])
 
 
 def main(argv=None):

@@ -21,6 +21,8 @@ import subprocess
 import threading
 import time
 
+from .paths import engine_log
+
 NEEDED_MIB = 9000         # free graphics memory the conversion model needs to start
 START_TIMEOUT = 600       # seconds to wait for the conversion model to come up
 STOP_TIMEOUT = 30         # seconds to wait for it to go away
@@ -193,7 +195,7 @@ class Card:
         while not self.healthy():
             if self._engine.poll() is not None:
                 self._engine = None
-                self._note = "The conversion model stopped while starting. See its log in ~/.local/state/usvg/engine.log."
+                self._note = f"The conversion model stopped while starting. See its log in {engine_log()}."
                 raise CardError(self._note)
             if time.monotonic() > deadline:
                 self._note = "The conversion model was not ready after 10 minutes."

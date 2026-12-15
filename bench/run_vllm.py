@@ -1,6 +1,6 @@
 """Benchmark worker for the vLLM path. Start the server first (see bench/README.md), then:
 
-    .venv-svg-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
+    .venv-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
 
 Sends every image under bench/images/<category>/ to the local vLLM server and
 records time, tokens and GPU memory per image in <out>/metrics.json. Images

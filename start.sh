@@ -11,14 +11,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT="${PORT:-8765}"
 ENGINE_URL="http://127.0.0.1:10000"
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/usvg"
+LOG_DIR="${USVG_HOME:-$ROOT/data}/logs"
 ENGINE_LOG="$LOG_DIR/engine.log"
 OPEN_BROWSER=1
 [[ "${1:-}" == "--no-browser" ]] && OPEN_BROWSER=0
 
 USVG="$ROOT/.venv/bin/usvg"
 if [[ ! -x "$USVG" ]]; then
-  echo "usvg is not installed. Run 'uv sync' in $ROOT first." >&2
+  echo "usvg is not installed. Run ./install.sh first." >&2
   exit 1
 fi
 

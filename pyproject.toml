@@ -25,6 +25,7 @@ bench = ["matplotlib", "vtracer"]
 
 [tool.uv]
 default-groups = ["dev", "bench"]
+cache-dir = ".uv/cache"      # keep downloads in this folder; install.sh also keeps uv's Python in .uv/python
 
 [build-system]
 requires = ["hatchling"]

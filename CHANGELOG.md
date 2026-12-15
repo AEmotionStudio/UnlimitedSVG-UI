@@ -3,6 +3,45 @@
 What changed in usvg, newest first. The version is still 0.1.0; nothing has
 been released, so entries are grouped by the day the work was pushed.
 
+## 2026-12-15
+
+### Added
+
+- **`install.sh`** sets everything up in one step: it checks the computer
+  (Linux, NVIDIA GPU with 12 GB, a driver that supports CUDA 13, free disk),
+  says what it will download, asks, then installs uv if needed, usvg, the
+  model server and the model's weights. It can be run again safely; finished
+  steps are skipped and downloads resume.
+- **MIT licence**, with credits for Baidu's model and the bench photos.
+- **`scripts/patch_vllm.py`** applies the vLLM image-processor setting from
+  Baidu's README, which before had to be copied from there by hand.
+
+### Changed
+
+- **Everything stays in the project folder**, like ComfyUI. The model server's
+  environment moved from `~/.local/share/usvg/venv-svg-vllm` to `.venv-vllm`,
+  conversion history from `~/.local/share/usvg/history` to `data/history`, the
+  log from `~/.local/state/usvg` to `data/logs`, and the model server's caches
+  from `~/.cache`, `~/.triton` and `~/.nv` to `data/cache`. uv's Python and
+  download cache go in `.uv/`. `USVG_HOME` still moves `data/` elsewhere.
+- **Temporary files go in `data/tmp`**, not `/tmp`: the model server's in
+  `data/tmp/vllm` and its sockets in `data/tmp`, the workspace's uploads in
+  `data/tmp/usvg`. Each is cleared when its program starts, as ComfyUI does.
+- The model server turns off vLLM's FlashInfer sampler, whose first-start
+  kernel build failed on paths with a space. That was the reason the
+  environment had to live outside the project.
+- The README's set-up section is `./install.sh`, then `./start.sh`, with what
+  each requirement is for.
+
+### Fixed
+
+- The model server starts without systemd. It used to fail outright; now it
+  runs without the 12 GB RAM cap and says so.
+- The model server uses the GPU named in `CUDA_VISIBLE_DEVICES` instead of
+  always GPU 0.
+- `usvg serve --manage-engine` no longer fails on Windows for lack of
+  `SIGHUP`, and a missing `serve_vllm.sh` is explained.
+
 ## 2026-12-14
 
 ### Added

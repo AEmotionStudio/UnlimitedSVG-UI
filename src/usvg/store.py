@@ -1,6 +1,6 @@
 """Conversions kept on disk, so the workspace remembers them between runs.
 
-One folder per conversion under ~/.local/share/usvg/history (or $USVG_HOME):
+One folder per conversion under data/history in the checkout (see paths.py):
 
     input.png        the uploaded image, flattened
     thumb.png        a small copy for lists
@@ -13,7 +13,6 @@ One folder per conversion under ~/.local/share/usvg/history (or $USVG_HOME):
 """
 
 import json
-import os
 import re
 import shutil
 import threading
@@ -23,15 +22,15 @@ from pathlib import Path
 
 from PIL import Image
 
+from .paths import history_dir
+
 MAX_ITEMS = 100
 BUSY = ("queued", "running", "finishing")   # states in which the worker still owns a conversion
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
 
 def default_root():
-    home = os.environ.get("USVG_HOME") or os.path.join(
-        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "usvg")
-    return Path(home) / "history"
+    return history_dir()
 
 
 class Store:

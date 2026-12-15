@@ -25,13 +25,62 @@ The background and the reasons are in
 
 ## Set up
 
-You need an NVIDIA GPU with 12 GB of memory and nothing else using most of it.
+```sh
+git clone https://github.com/AEmotionStudio/usvg
+cd usvg
+./install.sh
+./start.sh
+```
 
-1. Install the tool: `uv sync`
-2. Fetch the model code and weights:
-   [third_party/README.md](third_party/README.md)
-3. Build the model server's environment: the vLLM steps under "Environments"
-   in [bench/README.md](bench/README.md), including the three-setting patch
+`install.sh` checks the computer first and stops with a clear message if
+something is missing. Then it lists what it will download and asks before
+starting. Running it again is safe: finished steps are skipped and an
+interrupted download resumes.
+
+### What you need
+
+| Need | Why |
+| --- | --- |
+| x86-64 Linux, or WSL2 on Windows | The model server (vLLM) and the PyTorch and CUDA versions the model is pinned to are built for Linux only. A Mac cannot run the model. |
+| An NVIDIA GPU with 12 GB of memory | The model takes about 6.8 GB, and the SVG it writes needs room on top. The server takes 80% of the card. |
+| An NVIDIA driver that supports CUDA 13 | The model's pinned PyTorch is built for CUDA 13. `install.sh` checks this; it cannot install a driver for you. |
+| About 17 GB of free disk | 6.3 GB of weights and 9 GB for the model server's packages. |
+| [Ollama](https://ollama.com), optional | Only for the Assistant tab. |
+
+uv and Python 3.12 are installed by `install.sh` if you do not have them.
+
+### Everything stays in this folder
+
+Like ComfyUI, usvg keeps all its files in the folder you cloned. Delete the
+folder and it is gone.
+
+| Folder | Holds |
+| --- | --- |
+| `.uv/` | uv, if it was not already installed; its Python 3.12 and download cache |
+| `.venv/` | usvg |
+| `.venv-vllm/` | The model server: vLLM, PyTorch, CUDA libraries |
+| `third_party/unlimited-svg/model/` | The model's weights |
+| `data/` | Conversion history, the model server's log and its compiled kernels |
+| `data/tmp/` | Temporary files, cleared each time usvg or the model server starts |
+
+Nothing goes to the system's `/tmp`. The one exception is a folder path so
+long that the model server's sockets would not fit in `data/tmp` (over about 70
+characters): then only the sockets, which hold no data, go to a private folder
+in `$XDG_RUNTIME_DIR`, and the log says so. Ollama, if you use it, keeps its
+models in its own place.
+
+The model server runs under a 12 GB RAM cap where a user systemd is available,
+so a run that needs too much stops by itself instead of taking the desktop
+down. Without one (most containers, and WSL2 unless systemd is turned on) it
+runs without the cap and says so.
+
+### Other computers
+
+`usvg convert`, `batch` and `serve` themselves need only Python, so they also
+work on a computer without the GPU, Windows and macOS included, pointed at a
+model server elsewhere with `--engine-url`. Install them with
+[uv](https://docs.astral.sh/uv/): `uv sync`. `./start.sh` and
+`--manage-engine` need the model server on the same Linux machine.
 
 ## Use
 
@@ -43,16 +92,16 @@ To run the parts yourself, start the model server in one terminal. It is ready a
 and stays up until you stop it with Ctrl+C.
 
 ```sh
-uv run usvg engine
+.venv/bin/usvg engine
 ```
 
 Then convert from another terminal:
 
 ```sh
-uv run usvg convert logo.png                    # writes logo.svg beside it
-uv run usvg convert logo.png -o out.svg --png 2048 --diff
-uv run usvg batch screenshots/ -o svg/ -r       # a folder; writes usvg-report.json
-uv run usvg serve                               # web page at http://127.0.0.1:8765
+.venv/bin/usvg convert logo.png                    # writes logo.svg beside it
+.venv/bin/usvg convert logo.png -o out.svg --png 2048 --diff
+.venv/bin/usvg batch screenshots/ -o svg/ -r       # a folder; writes usvg-report.json
+.venv/bin/usvg serve                               # web page at http://127.0.0.1:8765
 ```
 
 ### Workspace
@@ -127,8 +176,8 @@ request is one undo step, and Stop ends it at once. More under
 **Export.** Download the SVG, a PNG at the width you choose, or every finished
 conversion as a zip.
 
-Conversions are stored in `~/.local/share/usvg/history` (set `USVG_HOME` to
-move it), up to 100, oldest removed first. "Clear history" in the page deletes
+Conversions are stored in `data/history` (set `USVG_HOME` to use another
+folder in place of `data/`), up to 100, oldest removed first. "Clear history" in the page deletes
 them.
 
 ### Assistant and MCP
@@ -255,6 +304,10 @@ Differences mode in the workspace, shows where to look.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
+If `install.sh` downloaded uv for you, it is `.uv/bin/uv`; use it where these
+commands say `uv`, with `UV_PYTHON_INSTALL_DIR=.uv/python` set to keep its
+Python in the folder.
+
 ```sh
 uv run pytest                        # unit tests, no GPU needed
 python3 tests/mock_engine.py         # stand-in model server on port 10001
@@ -283,3 +336,13 @@ uv run python scripts/record_demo.py IMAGE [IMAGE ...] --tour --ask "REQUEST" --
 ```
 
 The benchmark that decided the scope is in [bench/](bench/).
+
+## Licence
+
+usvg is released under the [MIT licence](LICENSE).
+
+It runs Baidu's [Unlimited-SVG](https://github.com/baidu/Unlimited-SVG) model,
+which is also MIT licensed (Copyright (c) 2026 Baidu) and is downloaded
+separately, not included here. `scripts/patch_vllm.py` is taken from its
+README. The two photos in `bench/images/photos/` are scikit-image sample
+images, released as CC0.
