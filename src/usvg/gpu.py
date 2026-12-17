@@ -57,6 +57,24 @@ def total_mib():
         return None
 
 
+def gpu_info():
+    """The first card, for the terminal: {name, driver, used, total, util, temp} (MiB, %, °C), or None."""
+    lines = _smi("--query-gpu=name,driver_version,memory.used,memory.total,utilization.gpu,temperature.gpu")
+    if not lines:
+        return None
+    parts = [part.strip() for part in lines[0].split(",")]
+    if len(parts) < 6:
+        return None
+
+    def number(text):
+        try:
+            return int(float(text))
+        except ValueError:
+            return None
+    return {"name": parts[0], "driver": parts[1], "used": number(parts[2]), "total": number(parts[3]),
+            "util": number(parts[4]), "temp": number(parts[5])}
+
+
 def users():
     """Programs using the card, largest first: ['python (9296 MiB)', ...]."""
     found = []
@@ -229,7 +247,11 @@ class Card:
         """Stop the conversion model if this object started it, and unload the assistant's model."""
         engine, self._engine = self._engine, None
         if engine is not None:
+            self._say("Stopping the conversion model.")
             engine.stop()
         model, self._model = self._model, None
         if model:
+            self._say(f"Unloading {model}.")
             self.unload(model)
+        if engine is not None or model:
+            self._say(None)

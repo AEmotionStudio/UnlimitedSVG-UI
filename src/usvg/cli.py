@@ -7,6 +7,7 @@
 """
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -134,14 +135,45 @@ def cmd_batch(args):
     return 1 if failed else 0
 
 
+def _port_free(port):
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
 def cmd_serve(args):
+    import logging
     import shutil
     import tempfile
 
     import uvicorn
+    from rich.console import Console
+    from rich.logging import RichHandler
 
+    from .console import banner, sysinfo
+    from .console.monitor import TerminalMonitor
+    from .engine import Engine
     from .paths import temp_dir
     from .web.app import create_app
+
+    console = Console(highlight=False, color_system=None if args.plain else "auto",
+                      force_terminal=False if args.plain else None)
+    if not console.is_terminal:
+        console.soft_wrap = True     # a log file or a pipe: one event per line, however long
+
+    def fail(message):
+        console.print(f"[bold {banner.RED}]✖[/] {message}" if console.color_system else f"ERROR: {message}",
+                      highlight=False)
+        return 1
+
+    # Check before anything starts: uvicorn only finds out after loading the model server.
+    if not _port_free(args.port):
+        return fail(f"Port {args.port} is already in use, perhaps by another usvg. Try another: PORT=9000 ./start.sh")
 
     # Uploads larger than a megabyte are spooled to a temporary file: keep those in this folder,
     # and clear what an earlier run left, as ComfyUI does with its temp folder.
@@ -149,22 +181,20 @@ def cmd_serve(args):
     temp_dir().mkdir(parents=True, exist_ok=True)
     tempfile.tempdir = str(temp_dir())
 
-    card = None
+    card, log = None, None
     if args.manage_engine:
-        from .engine import Engine
         import shlex
 
         from .gpu import NEEDED_MIB, Card, EngineProcess
 
         if not ENGINE_SCRIPT.exists() and not os.environ.get("USVG_ENGINE_COMMAND"):
-            sys.exit(MISSING_SCRIPT)
+            return fail(MISSING_SCRIPT)
         log = engine_log()
         engine = Engine(args.engine_url)
         # For development: another command to run as the model server, and how much free GPU memory to insist on.
         command = shlex.split(os.environ["USVG_ENGINE_COMMAND"]) if os.environ.get("USVG_ENGINE_COMMAND") else ["bash", str(ENGINE_SCRIPT)]
         needed = int(os.environ.get("USVG_ENGINE_NEEDED_MIB", NEEDED_MIB))
         card = Card(engine.healthy, launch=lambda: EngineProcess(command, log), needed=needed)
-        print(f"usvg starts and stops the model server itself. Its log: {log}")
         # Closing the terminal window sends a hang-up, which would end this program at once and leave the model
         # server holding the GPU. Treat it as a request to stop, so the usual shutdown runs.
         import atexit
@@ -173,9 +203,35 @@ def cmd_serve(args):
         if hasattr(signal, "SIGHUP"):    # not on Windows
             signal.signal(signal.SIGHUP, lambda *_: signal.raise_signal(signal.SIGTERM))
         atexit.register(card.shutdown)
-    print(f"usvg workspace at http://127.0.0.1:{args.port}  (model server: {args.engine_url})")
-    uvicorn.run(create_app(args.engine_url, card=card), host="127.0.0.1", port=args.port, log_level="warning")
+
+    with console.status("Looking at this computer…", spinner="dots") if console.is_terminal else contextlib.nullcontext():
+        info = sysinfo.collect()
+    url = f"http://127.0.0.1:{args.port}"
+    settings = {"port": args.port, "engine_url": args.engine_url, "managed": args.manage_engine,
+                "external": not args.manage_engine and Engine(args.engine_url).healthy(),
+                "log": _short(log) if log else None}
+    banner.print_banner(console, info, settings)
+
+    # uvicorn's warnings and errors go to the same terminal, above the live panel.
+    logging.basicConfig(level=logging.WARNING, format="%(message)s", force=True,
+                        handlers=[RichHandler(console=console, show_path=False, markup=False, rich_tracebacks=True,
+                                              log_time_format="%H:%M:%S")])
+    app = create_app(args.engine_url, card=card)
+    monitor = TerminalMonitor(app.state.workspace, console, url, log_path=log, live=not (args.quiet or args.plain))
+    monitor.start()
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", log_config=None)
+    finally:
+        monitor.stop()
     return 0
+
+
+def _short(path):
+    """A path relative to the checkout when it is inside it."""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
 
 
 def cmd_engine(args):
@@ -219,6 +275,8 @@ def main(argv=None):
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--manage-engine", action="store_true",
                        help="start the model server, and unload and reload it to share the GPU with the assistant")
+    serve.add_argument("--quiet", action="store_true", help="show the banner and the log, without the live panel")
+    serve.add_argument("--plain", action="store_true", help="no colour, art or live panel, for logs and pipes")
     serve.set_defaults(run=cmd_serve)
 
     engine = commands.add_parser("engine", help="start the model server (stays in the foreground)")

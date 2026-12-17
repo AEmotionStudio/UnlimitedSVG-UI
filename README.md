@@ -103,6 +103,26 @@ server in the background, and opens it in your browser. The model server is
 ready in about a minute; the first start after installing takes a little
 longer while it compiles its kernels. Ctrl+C stops all of it.
 
+The terminal opens with a banner: this computer (system, CPU, memory, disk,
+GPU and how much of its memory is free), the conversion model and the
+assistant models Ollama has, the settings in effect, and anything that will
+stop a conversion. Below it is a log of what happens, one line per event: the
+model server loading, step by step, then each conversion and attempt with its
+similarity, and each assistant request and tool call. If the model server stops
+while starting, the lines of its log that say why are shown. At the bottom, a
+panel shows the GPU, who holds it, and the conversions and assistant request
+running now, with tokens per second.
+
+| Option | Effect |
+| --- | --- |
+| `./start.sh --no-browser` | Do not open the browser |
+| `./start.sh --quiet` | Banner and log, without the live panel |
+| `./start.sh --plain` | No colour, art or live panel; one line per event, for a log file |
+| `PORT=9000 ./start.sh` | Use another port for the web page |
+
+Output sent to a file or a pipe is plain on its own, and so is any terminal
+with `NO_COLOR` set.
+
 To run the parts yourself, start the model server in one terminal. It is ready
 after about a minute and stays up until you stop it with Ctrl+C.
 

@@ -14,6 +14,7 @@ dependencies = [
     "uvicorn",
     "python-multipart",
     "mcp",
+    "rich>=15.0.0",
 ]
 
 [project.scripts]

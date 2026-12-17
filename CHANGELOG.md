@@ -13,6 +13,16 @@ environment in the folder. Your history is not moved for you: move
 
 ### Added
 
+- **A launch terminal that says what is happening.** `./start.sh` opens with
+  the Æmotion Studio mark and the usvg title, then the system, GPU memory, the
+  installed models, the settings and any problem that will stop a conversion.
+  After that it keeps a coloured, timestamped log of the model server loading
+  (step by step), each conversion and attempt, and the assistant's requests and
+  tool calls, with a live panel at the bottom for the GPU and the work running
+  now. If the model server stops while starting, the lines of its log that say
+  why are shown. `--quiet` drops the panel and `--plain` drops colour and art.
+  A port that is already taken is reported before the model server is loaded.
+  This adds one dependency, `rich`.
 - **`install.sh`** sets everything up in one step: it checks the computer
   (Linux, NVIDIA GPU with 12 GB, a driver that supports CUDA 13, free disk),
   says what it will download, asks, then installs uv if needed, usvg, the
