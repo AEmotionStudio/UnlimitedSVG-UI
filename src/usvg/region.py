@@ -28,6 +28,8 @@ from .score import BLUR, PIXEL_DIFFERENCE, render
 
 GROW_SHARE = 0.3       # a shape with at least this share of itself inside the area widens the area to take it all
 GROW_LARGEST = 0.25    # but not a shape covering more than this share of the sheet, such as a backdrop
+GROW_PASSES = 4        # widening is repeated, since a widened area can take in more of a shape's neighbours
+GROW_LIMIT = 4.0       # and stops before the area would be more than this many times what was asked
 CONTEXT = 0.15          # context added around the area on each side, as a share of the area's size
 MIN_CROP = 0.2          # the crop is at least this share of the image's longer side, so the model sees a scene
 MIN_AREA = 0.02         # smallest area, as a share of the sheet's width or height
@@ -235,22 +237,29 @@ def fit_area(document, area):
     Shapes covering a large part of the sheet, such as a backdrop, are not.
     """
     sheet_x, sheet_y, sheet_w, sheet_h = geometry.sheet(document)
-    left, top, right, bottom = _on_sheet(document, area)
+    asked = _on_sheet(document, area)
+    limit = GROW_LIMIT * (asked[2] - asked[0]) * (asked[3] - asked[1])
     leaves, _ = _leaves(document)
-    found = geometry.boxes(document, [element.get(UID) for element in leaves])
-    grown = [left, top, right, bottom]
-    for box in found.values():
-        if not box or box[2] * box[3] > GROW_LARGEST * sheet_w * sheet_h:
-            continue
-        overlap_w = min(right, box[0] + box[2]) - max(left, box[0])
-        overlap_h = min(bottom, box[1] + box[3]) - max(top, box[1])
-        if overlap_w <= 0 or overlap_h <= 0:
-            continue
-        if overlap_w * overlap_h >= GROW_SHARE * max(box[2] * box[3], 1e-9):
-            grown = [min(grown[0], box[0]), min(grown[1], box[1]),
-                     max(grown[2], box[0] + box[2]), max(grown[3], box[1] + box[3])]
-    grown = [max(grown[0], sheet_x), max(grown[1], sheet_y),
-             min(grown[2], sheet_x + sheet_w), min(grown[3], sheet_y + sheet_h)]
+    boxes = [box for box in geometry.boxes(document, [element.get(UID) for element in leaves]).values()
+             if box and box[2] * box[3] <= GROW_LARGEST * sheet_w * sheet_h]
+
+    def widen(left, top, right, bottom):
+        grown = [left, top, right, bottom]
+        for box in boxes:
+            overlap_w = min(right, box[0] + box[2]) - max(left, box[0])
+            overlap_h = min(bottom, box[1] + box[3]) - max(top, box[1])
+            if overlap_w > 0 and overlap_h > 0 and overlap_w * overlap_h >= GROW_SHARE * max(box[2] * box[3], 1e-9):
+                grown = [min(grown[0], box[0]), min(grown[1], box[1]),
+                         max(grown[2], box[0] + box[2]), max(grown[3], box[1] + box[3])]
+        return [max(grown[0], sheet_x), max(grown[1], sheet_y),
+                min(grown[2], sheet_x + sheet_w), min(grown[3], sheet_y + sheet_h)]
+
+    grown = list(asked)
+    for _ in range(GROW_PASSES):
+        wider = widen(*grown)
+        if wider == grown or (wider[2] - wider[0]) * (wider[3] - wider[1]) > limit:
+            break
+        grown = wider
     return ((grown[0] - sheet_x) / sheet_w, (grown[1] - sheet_y) / sheet_h,
             (grown[2] - grown[0]) / sheet_w, (grown[3] - grown[1]) / sheet_h)
 

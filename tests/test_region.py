@@ -58,6 +58,23 @@ def test_an_area_cutting_through_a_shape_is_widened_to_take_it_whole():
     assert height < 0.2                                 # the background did not take it to the whole sheet
 
 
+def test_widening_follows_a_shape_that_spreads_but_stops_at_the_limit():
+    # A staircase of leaves, each hanging a little below the one before, like an emblem's petals.
+    steps = "".join(f'<rect x="{100 + 10 * index}" y="{100 + 10 * index}" width="40" height="40" fill="#123456"/>'
+                    for index in range(4))
+    document = Document(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">{steps}</svg>')
+    x, y, width, height = region.fit_area(document, (0.1, 0.1, 0.04, 0.04))
+    assert (y + height) * 1000 == pytest.approx(170, abs=1)          # all four leaves, not only the first two
+    # With a lower limit it stops before the area grows past it.
+    limited = region.GROW_LIMIT
+    try:
+        region.GROW_LIMIT = 2.0
+        x, y, width, height = region.fit_area(document, (0.1, 0.1, 0.04, 0.04))
+        assert (y + height) * 1000 < 170
+    finally:
+        region.GROW_LIMIT = limited
+
+
 @pytest.mark.parametrize("area", [(0, 0, 0.001, 0.5), (0.5, 0.5, "a", 0.2), (0, 0, float("nan"), 1), (1, 1, 0.5, 0.5)])
 def test_bad_areas_are_refused(area):
     with pytest.raises(ValueError):
