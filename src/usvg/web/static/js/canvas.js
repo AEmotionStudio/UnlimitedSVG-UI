@@ -167,7 +167,7 @@ function renderLive() {
 // Outlines over the areas the check found different from the image.
 function renderCells() {
   const meta = selectedMeta(), cells = $("cells");
-  const show = !!meta && !isBusy(meta) && meta.chosen !== null && state.mode !== "svg";
+  const show = state.showCells && !!meta && !isBusy(meta) && meta.chosen !== null && state.mode !== "svg";
   cells.replaceChildren();
   if (!show) return;
   for (const [column, row] of meta.flagged_cells) {
@@ -323,6 +323,13 @@ export function initCanvas() {
   state.mode = MODES.includes(saved) ? saved : "slider";
   for (const button of $("modes").children) button.onclick = () => setMode(button.dataset.mode);
   $("opacity").oninput = renderLayers;
+  try { state.showCells = localStorage.getItem("usvg-cells") !== "hide"; } catch { state.showCells = true; }
+  $("show-cells").checked = state.showCells;
+  $("show-cells").onchange = event => {
+    state.showCells = event.target.checked;
+    try { localStorage.setItem("usvg-cells", state.showCells ? "show" : "hide"); } catch {}
+    renderCells();
+  };
   $("fit").onclick = fit;
   const centre = () => { const rect = stage.getBoundingClientRect(); return [rect.left + rect.width / 2, rect.top + rect.height / 2]; };
   $("zoom-in").onclick = () => zoomAt(1.25, ...centre());

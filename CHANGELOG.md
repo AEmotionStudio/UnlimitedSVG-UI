@@ -3,6 +3,14 @@
 What changed in usvg, newest first. The version is still 0.1.0; nothing has
 been released, so entries are grouped by the day the work was pushed.
 
+## 2026-12-17
+
+### Added
+
+- **The red outlines can be hidden.** A "Show differing areas" box in the
+  canvas toolbar turns off the outlines the check draws over areas that
+  differ from the image, in every view. The choice is kept between visits.
+
 ## 2026-12-15
 
 If you set usvg up before this, run `./install.sh` to build the new

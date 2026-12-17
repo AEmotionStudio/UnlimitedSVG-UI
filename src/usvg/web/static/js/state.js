@@ -14,6 +14,7 @@ export const state = {
   uid: null,            // the selected element; with several selected, the one picked last
   uids: [],             // every selected element
   mode: "slider",       // how the canvas compares image and SVG
+  showCells: true,      // whether the canvas outlines the areas that differ from the image
   hoverUid: null,
   assisting: null,      // id of the conversion the assistant is working on, if any
   grid: 8,
