@@ -283,7 +283,7 @@ class Workspace:
             lines = None
         start = Document(current)
         before = region.score_area(start.to_svg(export=True), image, area, start, lines)
-        best = None                       # (score, crop, crop svg)
+        best = None                       # (score, crop, crop svg, text only)
         try:
             for _temperature, crop, crop_svg, status in region.redraw(self.make_engine(), image, area,
                                                                        should_stop=lambda: live.cancel):
@@ -291,29 +291,35 @@ class Workspace:
                     return "cancelled", "Redrawing was cancelled; nothing more was changed."
                 if crop_svg is None:
                     continue
-                trial = Document(current)
-                region.splice(trial, crop_svg, image.size, crop, area)
-                score = region.score_area(trial.to_svg(export=True), image, area, trial, lines)
-                if best is None or score.key() < best[0].key():
-                    best = (score, crop, crop_svg)
-                if score.good_enough():
+                # The whole redraw, and, when the text can be checked, only its text over the old shapes:
+                # the model often reads a crop's words right while drawing its pictures worse.
+                for text_only in (False, True) if lines is not None else (False,):
+                    trial = Document(current)
+                    if region.splice(trial, crop_svg, image.size, crop, area, text_only=text_only) is None:
+                        continue
+                    score = region.score_area(trial.to_svg(export=True), image, area, trial, lines)
+                    if best is None or score.key() < best[0].key():
+                        best = (score, crop, crop_svg, text_only)
+                if best and best[0].good_enough():
                     break
         except EngineError as error:
             return "failed", str(error)
 
         if best is None or not best[0].beats(before):
             return "same", "The redrawn area did not match the image any better, so nothing was changed."
-        score, crop, crop_svg = best
+        score, crop, crop_svg, text_only = best
         with self.lock(job_id):
             document, history = self.open(job_id)
-            undo = region.splice(document, crop_svg, image.size, crop, area)
-            history.undo_stack.append({"label": "Redraw an area", "undo": undo})
+            undo = region.splice(document, crop_svg, image.size, crop, area, text_only=text_only)
+            history.undo_stack.append({"label": "Redraw the text of an area" if text_only else "Redraw an area",
+                                       "undo": undo})
             history.redo_stack.clear()
             self.save(job_id, document, history)
         text = ""
         if before.text is not None and score.text != before.text:
             text = f"; text that disagreed with the image in {before.text} {'place' if before.text == 1 else 'places'}, now {score.text}"
-        return "kept", (f"Redrew the area{', widened to take in whole shapes' if widened else ''}: "
+        what = "the text of the area, keeping its shapes" if text_only else "the area"
+        return "kept", (f"Redrew {what}{', widened to take in whole shapes' if widened else ''}: "
                         f"{before.differs:.0%} of it differed from the image, now {score.differs:.0%}{text}. Undo takes it back.")
 
     # ---- results and documents -------------------------------------------

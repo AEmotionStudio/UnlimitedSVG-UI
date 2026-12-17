@@ -40,6 +40,10 @@ been released, so entries are grouped by the day the work was pushed.
   closer its pixels are. One that fixes text is kept even if its pixels are
   up to 2 points less alike. The message after a redraw says how many text
   problems the area had before and after.
+- **A redraw can keep only its text.** Each redraw is also tried as its text
+  alone, put in place of the old text over the old shapes, for when the model
+  reads the crop's words right but draws its pictures worse. Whichever of the
+  two matches the image better is kept, and the message says which.
 
 ## 2026-12-15
 

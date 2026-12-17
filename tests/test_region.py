@@ -124,6 +124,37 @@ def test_ids_in_the_redraw_do_not_clash_with_the_document():
     assert 'fill="url(#redrawn1-g)"' in svg and 'fill="url(#redrawn2-g)"' in svg and 'href="#redrawn2-r"' in svg
 
 
+def test_a_text_only_redraw_swaps_the_words_and_keeps_the_shapes():
+    document = Document(DAMAGED)
+    original = document.to_svg()
+    crop = region.crop_box(IMAGE.size, AREA)
+    from usvg.convert import run_attempt
+    attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
+    undo = region.splice(document, attempt.svg, IMAGE.size, crop, AREA, text_only=True)
+
+    exported = document.to_svg(export=True)
+    old, patch = exported.split('id="redrawn-1"')
+    assert "Lood imoge xx" not in exported and texts(patch) == ["Load image"]
+    assert "<path" not in patch and "<rect" in patch                # only the clip's rectangle, no shapes
+    assert 'id="load-image"' in old and "M370 240H654" in old       # the old box stays, its group with it
+    assert compare(exported, IMAGE).ssim > 0.95
+
+    document.apply(undo, internal=True)
+    assert document.to_svg() == original
+
+
+def test_a_text_only_redraw_with_no_text_changes_nothing():
+    document = Document(DAMAGED)
+    original = document.to_svg()
+    crop = region.crop_box(IMAGE.size, AREA)
+    assert region.splice(document, BLANK, IMAGE.size, crop, AREA, text_only=True) is None
+    # Text only in the crop's margin is pruned away, leaving nothing at all.
+    in_the_margin = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+                     '<text x="4" y="30" font-size="24">Start</text></svg>')
+    assert region.splice(document, in_the_margin, IMAGE.size, crop, AREA, text_only=True) is None
+    assert document.to_svg() == original
+
+
 def test_redrawing_the_same_area_again_replaces_the_earlier_redraw():
     crop = region.crop_box(IMAGE.size, AREA)
     from usvg.convert import run_attempt
@@ -185,6 +216,24 @@ def test_redrawing_an_area_through_the_api(tmp_path):
 
     undone = client.post(f"/api/jobs/{job}/undo").json()
     assert "Lood imoge xx" in undone["svg"] and undone["redo"] == "Redraw an area"
+
+
+def test_a_redraw_with_the_right_words_and_wrong_shapes_keeps_only_its_words(tmp_path):
+    crop = region.crop_box(IMAGE.size, AREA)
+    # The model reads the label right but paints its box red.
+    redrawn = model_output_for(crop).replace('fill="#ddf0fd" stroke="#006bac"', 'fill="#e02020" stroke="#006bac"')
+    engine = ScriptedEngine(DAMAGED, redrawn, redrawn)
+    client = _client(tmp_path, engine)
+    job, = _upload(client, "flow.png")
+    _wait(client, job)
+
+    client.post(f"/api/jobs/{job}/redraw", json=dict(zip(("x", "y", "width", "height"), AREA)))
+    meta = _wait(client, job)
+    assert meta["message"].startswith("Redrew the text of the area, keeping its shapes"), meta["message"]
+    assert "now 0" in meta["message"]
+    assert client.get(f"/api/jobs/{job}/document").json()["undo"] == "Redraw the text of an area"
+    exported = client.get(f"/api/jobs/{job}/result.svg").text
+    assert "#e02020" not in exported and "Lood imoge xx" not in exported and "Load image" in texts(exported)
 
 
 def test_a_redraw_that_is_no_better_changes_nothing(tmp_path):

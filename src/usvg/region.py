@@ -374,15 +374,89 @@ def prune(patch, sheet):
     return outer, sum(len(list(element.iter())) for element in gone)
 
 
-def splice(document, crop_svg, image_size, crop, area):
-    """Put the redrawn area into the document. Returns the operations that undo it."""
+def _holds_text(element):
+    return any(_local(node.tag) == "text" and "".join(node.itertext()).strip() for node in element.iter())
+
+
+def keep_text(patch):
+    """Strip a patch down to its text: shapes that neither are text nor hold any go, and so do the
+    definitions nothing points at any more. Returns False if the patch has no text to keep."""
+    inner = next((child for child in patch if _local(child.tag) == "g"), None)
+    if inner is None:                   # pruning left nothing that draws
+        return False
+
+    def strip(parent):
+        for child in list(parent):
+            name = _local(child.tag)
+            if name == "text" or name in _NOT_DRAWN:
+                continue
+            if _holds_text(child):
+                strip(child)
+            else:
+                parent.remove(child)
+
+    strip(inner)
+    if not _holds_text(inner):
+        return False
+    while True:                         # a gradient may point at another, so unused ones go in rounds
+        used = _referenced(patch)
+        unused = [(parent, child) for parent in inner.iter() for child in parent
+                  if _local(child.tag) in _NOT_DRAWN and child.get("id") and child.get("id") not in used]
+        if not unused:
+            break
+        for parent, child in unused:
+            parent.remove(child)
+    for parent in list(inner.iter()):   # definition holders left empty
+        for child in list(parent):
+            if _local(child.tag) == "defs" and len(child) == 0:
+                parent.remove(child)
+    return True
+
+
+def text_inside(document, area):
+    """uids of the text drawn entirely inside the area, and of groups holding nothing else."""
+    left, top, right, bottom = _on_sheet(document, area)
+    sheet_w, sheet_h = geometry.sheet(document)[2:]
+    slack = 0.002 * max(sheet_w, sheet_h)
+    _, parents = _leaves(document)
+
+    def in_definitions(element):
+        while element in parents:
+            element = parents[element]
+            if _local(element.tag) in _NOT_DRAWN:
+                return True
+        return False
+
+    texts = [element for element in document.root.iter()
+             if _local(element.tag) == "text" and not in_definitions(element)]
+    found = geometry.boxes(document, [element.get(UID) for element in texts])
+    chosen = set()
+    for element in texts:
+        box = found[element.get(UID)]
+        if box and box[0] >= left - slack and box[1] >= top - slack \
+                and box[0] + box[2] <= right + slack and box[1] + box[3] <= bottom + slack:
+            chosen.update(element.iter())
+    _roll_up(document, chosen, set())
+    return [element.get(UID) for element in document.root.iter()
+            if element in chosen and parents.get(element) not in chosen]
+
+
+def splice(document, crop_svg, image_size, crop, area, text_only=False):
+    """Put the redrawn area into the document. Returns the operations that undo it.
+
+    With text_only, only the redrawn text goes in, in place of the old text inside the area, and the
+    old shapes stay: for when the model reads the crop's words better than it draws its pictures.
+    Then None is returned, and nothing changed, if the redraw has no text."""
     number = next_number(document)
     sheet = geometry.sheet(document)
     patch, _ = prune(build_patch(crop_svg, sheet, image_size, crop, area, number), sheet)
+    if text_only and not keep_text(patch):
+        return None
     for element in patch.iter():
         document._stamp(element)
     xml = ElementTree.tostring(patch, encoding="unicode")
-    undo_removals = document.apply([{"op": "remove", "uid": uid} for uid in inside(document, area)])
+    going = text_inside(document, area) if text_only else inside(document, area)
+    undo_removals = document.apply([{"op": "remove", "uid": uid} for uid in going])
     # The patch goes last, on top of everything that is left.
     insert = {"op": "_insert", "parent": document.root.get(UID), "index": len(document.root), "xml": xml}
     return document.apply([insert], internal=True) + undo_removals
