@@ -9,7 +9,11 @@ from PIL import Image
 from usvg import region
 from usvg.ops import Document, History
 from usvg.prepare import content_box
+from fastapi.testclient import TestClient
+
 from usvg.score import compare
+from usvg.store import Store
+from usvg.web import app as web
 from test_workspace import ScriptedEngine, _client, _upload, _wait
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -174,3 +178,57 @@ def test_redraw_requests_are_checked(tmp_path):
     assert client.post(f"/api/jobs/{job}/redraw", json={"x": 0, "y": 0, "width": 0.001, "height": 0.5}).status_code == 400
     assert client.post(f"/api/jobs/{job}/redraw", json={"x": 0}).status_code == 400
     assert client.post("/api/jobs/nope/redraw", json={"x": 0, "y": 0, "width": 0.5, "height": 0.5}).status_code == 404
+
+
+# --- several areas, and the MCP tool ---------------------------------------------------
+
+def test_flagged_cells_become_a_few_tiles():
+    cells = [(0, 0), (1, 0), (2, 0), (3, 0), (0, 1), (7, 7), (5, 3), (5, 4)]
+    areas = region.flagged_areas(cells, 8)
+    in_cells = [tuple(round(value * 8) for value in area) for area in areas]
+    # The top row's run of four is split into a 3-cell tile and a 1-cell tile; lone cells stay small.
+    assert in_cells == [(0, 0, 3, 2), (3, 0, 1, 1), (5, 3, 1, 2), (7, 7, 1, 1)]
+    assert region.flagged_areas([], 8) == []
+
+
+def test_redrawing_every_flagged_area(tmp_path):
+    # A result with three boxes painted dark is flagged in several places; a blank redraw improves none.
+    wrong = FLOWCHART.replace('fill="#ffe3e3"', 'fill="#202020"').replace('fill="#dbfbed"', 'fill="#202020"')
+    engine = ScriptedEngine(wrong, *[BLANK] * 40)
+    client = _client(tmp_path, engine)
+    job, = _upload(client, "flow.png")
+    meta = _wait(client, job)
+    areas = region.flagged_areas(meta["flagged_cells"], 8)
+    assert len(areas) >= 2
+
+    started = client.post(f"/api/jobs/{job}/redraw", json={"flagged": True}).json()
+    assert len(started["areas"]) == len(areas)
+    meta = _wait(client, job)
+    assert meta["state"] == "done" and meta["redraw_step"] is None
+    assert meta["message"] == f"Redrew 0 of {len(areas)} areas; {len(areas)} matched the image no better and were left."
+    assert engine.temperatures[-2 * len(areas):] == [0.0, 0.5] * len(areas)    # two tries an area, in turn
+
+
+def test_nothing_flagged_means_nothing_to_redraw(tmp_path):
+    client = _client(tmp_path, ScriptedEngine(FLOWCHART))
+    job, = _upload(client, "flow.png")
+    assert _wait(client, job)["flagged_cells"] == []
+    refused = client.post(f"/api/jobs/{job}/redraw", json={"flagged": True})
+    assert refused.status_code == 400 and "No area is flagged" in refused.json()["detail"]
+
+
+def test_the_mcp_tool_redraws_an_area_given_in_sheet_units(tmp_path):
+    from usvg import tools
+    crop = region.crop_box(IMAGE.size, AREA)
+    engine = ScriptedEngine(DAMAGED, model_output_for(crop))
+    application = web.create_app("http://engine.invalid/v1", store=Store(tmp_path / "history"), make_engine=lambda: engine)
+    client = TestClient(application)
+    job, = _upload(client, "flow.png")
+    _wait(client, job)
+    session = tools.Session(application.state.workspace, job)
+    x, y, width, height = (value * 1024 for value in AREA)
+    said = tools.call(session, "redraw_area", {"x": x, "y": y, "width": width, "height": height})
+    assert said.startswith("Redrew the area") and "Similarity to the image is now" in said
+    assert "Lood imoge xx" not in tools.call(session, "export_svg", {})
+    assert tools.call(session, "redraw_area", {"x": 1}).startswith("Error: Give x, y, width and height")
+    assert "redraw_area" not in [tool.name for tool in tools.TOOLS if not tool.mcp_only]   # the assistant cannot

@@ -20,8 +20,9 @@ from pathlib import Path
 from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 
-from . import geometry
+from . import geometry, region
 from .ops import ORDERS, SHAPES, OperationError, normalise_colour
+from .score import GRID
 from .store import BUSY
 
 PLACES = ("top-left", "top", "top-right", "left", "centre", "right", "bottom-left", "bottom", "bottom-right")
@@ -31,6 +32,7 @@ KINDS = {"g": "group", "rect": "rectangle", "path": "shape", "circle": "circle",
          "defs": "definitions", "use": "copy"}
 MAX_BOXES = 80            # elements measured for one outline
 CONVERT_WAIT = 300        # seconds convert_image waits before saying it is still running
+REDRAW_WAIT = 900         # seconds redraw_area waits; several areas take several minutes
 
 
 class ToolError(Exception):
@@ -483,6 +485,29 @@ def convert_image(session, path):
             + (f" {warnings}" if warnings else ""))
 
 
+def redraw_area(session, x=None, y=None, width=None, height=None, flagged="no"):
+    meta = session.space.finished(session.job_id)
+    if str(flagged).lower() in ("yes", "true"):
+        areas = region.flagged_areas(meta["flagged_cells"], GRID)
+        if not areas:
+            raise ToolError("No area is flagged as different from the image. Run check_against_image first.")
+    else:
+        if None in (x, y, width, height):
+            raise ToolError("Give x, y, width and height of the area in sheet units, or set flagged to yes.")
+        sheet_x, sheet_y, sheet_w, sheet_h = geometry.sheet(session.document())
+        areas = [((x - sheet_x) / sheet_w, (y - sheet_y) / sheet_h, width / sheet_w, height / sheet_h)]
+    session.space.queue_redraw(session.job_id, areas)
+    deadline = time.monotonic() + REDRAW_WAIT
+    while time.monotonic() < deadline:
+        meta = session.space.meta(session.job_id)
+        if meta["state"] not in BUSY:
+            break
+        time.sleep(0.5)
+    else:
+        return "Still redrawing. Call list_documents later to see when the document is ready again."
+    return f"{meta.get('message') or 'Done.'} Similarity to the image is now {meta['ssim']:.2f}."
+
+
 def export_svg(session, path=None):
     svg = session.space.export_svg(session.job_id)
     if path is None:
@@ -588,6 +613,15 @@ TOOLS = [
     Tool("convert_image", "Convert an image file on this computer to an SVG document. Takes up to a few minutes.",
          convert_image, {"path": {"type": "string", "description": "Path to a PNG, JPEG or WebP file."}}, ("path",),
          needs_document=False, mcp_only=True),
+    Tool("redraw_area", "Have the conversion model draw one area of the document again from a larger crop of the "
+         "original image, and keep the result if that area then matches the image better. Use it where text or "
+         "detail came out wrong. Give the area in sheet units, or set flagged to yes to redraw every area "
+         "check_against_image reported. Takes about a minute an area. Each kept area is one undo step.",
+         redraw_area, {"x": _number("Left edge of the area, in sheet units."), "y": _number("Top edge, in sheet units."),
+                       "width": _number("Width, in sheet units."), "height": _number("Height, in sheet units."),
+                       "flagged": {"type": "string", "enum": ["no", "yes"],
+                                   "description": "yes to redraw every area that differs from the image instead."}},
+         edits=True, mcp_only=True),
     Tool("export_svg", "The document as SVG text, or written to a new .svg file if a path is given.", export_svg,
          {"path": {"type": "string", "description": "Optional path of a new .svg file to write."}}, mcp_only=True),
 ]

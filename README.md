@@ -178,6 +178,12 @@ The model draws the whole crop, so whatever its drawing has outside the area
 is dropped rather than kept out of sight. It takes about as long as a short
 conversion, is one undo step, and can be cancelled.
 
+**Redraw flagged areas**, under the canvas, does this for every area outlined
+in red, one after another: neighbouring outlines are joined and large clusters
+split into pieces of at most three by three, so each crop stays small. Each
+area that improves is its own undo step, and the strip shows which one is
+being drawn.
+
 The redrawn area is its own group (`redrawn-1`, `redrawn-2` and so on), drawn
 on top of everything else. Shapes that only touch its edge stay and are covered
 where they pass under it, and a line or edge can show a small step at the
@@ -304,6 +310,10 @@ The server answers only requests from this computer.
 | Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
 | Add and remove | `add`, `delete`, `hide`, `show` |
 | History and files | `undo`, `redo`, `convert_image`, `export_svg` |
+| Redraw | `redraw_area`: an area given in sheet units, or every flagged area |
+
+`redraw_area` is for MCP clients only. The assistant holds the graphics card
+while it works, so it could not hand it to the conversion model and wait.
 
 ### Command options
 

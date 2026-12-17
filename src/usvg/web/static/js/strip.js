@@ -10,7 +10,10 @@ let ticker = null;
 
 function statusText(meta) {
   if (meta.state === "queued") return meta.redrawing ? "Waiting for its turn to redraw the area." : "Waiting for its turn.";
-  if (meta.state === "running" && meta.redrawing) return "Redrawing the area outlined on the canvas";
+  if (meta.state === "running" && meta.redrawing) {
+    const [number, count] = meta.redraw_step || [1, 1];
+    return count > 1 ? `Redrawing area ${number} of ${count}, outlined on the canvas` : "Redrawing the area outlined on the canvas";
+  }
   if (meta.state === "running") return meta.attempts.length ? "Trying again" : "Converting";
   if (meta.state === "finishing") return "Checking the result against the image";
   if (meta.chosen === null) return meta.message || "No SVG came out of this image.";
@@ -77,6 +80,7 @@ function render() {
   $("cancel").hidden = !busy || meta.state === "finishing";
   $("retry-box").hidden = busy;
   $("check").hidden = busy || !hasResult || !meta.edited;
+  $("redraw-flagged").hidden = busy || !hasResult || !meta.flagged_cells.length;
   $("export-box").hidden = busy || !hasResult;
   if (hasResult) {
     $("download-svg").href = api.url.svg(meta.id);
@@ -88,6 +92,12 @@ export function initStrip() {
   on("job", render);
   on("live", () => { const meta = selectedMeta(); if (meta && meta.state === "running" && !ticker) render(); });
   $("cancel").onclick = async () => { const meta = selectedMeta(); if (meta && await attempt(() => api.cancel(meta.id))) notice("Cancelling"); };
+  $("redraw-flagged").onclick = async () => {
+    const meta = selectedMeta();
+    if (!meta) return;
+    const result = await attempt(() => api.redrawFlagged(meta.id));
+    if (result) notice(result.areas.length === 1 ? "Redrawing 1 area" : `Redrawing ${result.areas.length} areas, one after another`);
+  };
   $("retry").onclick = async () => {
     const meta = selectedMeta();
     if (meta) await attempt(() => api.retry(meta.id, Number($("temperature").value)));

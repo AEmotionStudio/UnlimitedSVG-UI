@@ -7,6 +7,9 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Redraw flagged areas**, under the canvas, redraws every area outlined in
+  red, one after another, each as its own undo step. MCP clients get
+  `redraw_area`, for an area in sheet units or every flagged one.
 - **Redraw an area.** Redraw area, above the canvas, lets you drag over a part
   of the result, or click a red outline, and have the model draw that part
   again from a crop of the image, where it sees it much larger. The new

@@ -52,6 +52,39 @@ class AreaScore:
         return (round(self.differs, 3), -self.ssim)
 
 
+TILE = 3                # flagged cells are redrawn in tiles of at most this many cells each way
+
+
+def flagged_areas(cells, grid):
+    """Turn flagged grid cells into a few areas to redraw, top to bottom.
+
+    Touching cells are joined. A cluster larger than TILE x TILE cells is split
+    into tiles, since a crop much larger than that would no longer show the
+    model its area any bigger than the whole image did.
+    """
+    left = {tuple(cell) for cell in cells}
+    areas = []
+    while left:
+        stack, cluster = [left.pop()], []
+        while stack:
+            column, row = stack.pop()
+            cluster.append((column, row))
+            for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                neighbour = (column + step[0], row + step[1])
+                if neighbour in left:
+                    left.remove(neighbour)
+                    stack.append(neighbour)
+        columns, rows = [cell[0] for cell in cluster], [cell[1] for cell in cluster]
+        for top in range(min(rows), max(rows) + 1, TILE):
+            for start in range(min(columns), max(columns) + 1, TILE):
+                tile = [cell for cell in cluster if start <= cell[0] < start + TILE and top <= cell[1] < top + TILE]
+                if tile:
+                    low_c, high_c = min(c for c, _ in tile), max(c for c, _ in tile)
+                    low_r, high_r = min(r for _, r in tile), max(r for _, r in tile)
+                    areas.append((low_c / grid, low_r / grid, (high_c - low_c + 1) / grid, (high_r - low_r + 1) / grid))
+    return sorted(areas, key=lambda area: (area[1], area[0]))
+
+
 def check_area(area):
     """The area as four floats inside the sheet, or ValueError."""
     try:

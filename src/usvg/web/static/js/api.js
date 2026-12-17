@@ -30,6 +30,7 @@ export const api = {
   cancel: id => request("POST", `${job(id)}/cancel`),
   retry: (id, temperature) => request("POST", `${job(id)}/retry`, { temperature }),
   redraw: (id, area) => request("POST", `${job(id)}/redraw`, area),
+  redrawFlagged: id => request("POST", `${job(id)}/redraw`, { flagged: true }),
   choose: (id, attempt) => request("POST", `${job(id)}/choose`, { attempt }),
   check: id => request("POST", `${job(id)}/check`),
   document: id => request("GET", `${job(id)}/document`),
