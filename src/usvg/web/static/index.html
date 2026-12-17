@@ -151,7 +151,19 @@
       <div class="selection" id="selection" hidden></div>
       <ul class="tree" id="tree"></ul>
     </div>
-    <div class="panel" id="panel-colours" role="tabpanel" hidden><ul class="swatches" id="swatches"></ul></div>
+    <div class="panel" id="panel-colours" role="tabpanel" hidden>
+      <div class="merge" id="merge" hidden>
+        <label for="merge-strength">Merge colours that are</label>
+        <select id="merge-strength">
+          <option value="slight">Nearly identical</option>
+          <option value="some" selected>Very alike</option>
+          <option value="strong">Alike</option>
+        </select>
+        <button type="button" id="merge-colours">Merge</button>
+        <p class="soft" id="merge-note"></p>
+      </div>
+      <ul class="swatches" id="swatches"></ul>
+    </div>
     <div class="panel" id="panel-text" role="tabpanel" hidden><ul class="texts" id="texts"></ul></div>
     <div class="panel code" id="panel-code" role="tabpanel" hidden>
       <button id="copy" type="button" hidden>Copy SVG</button>

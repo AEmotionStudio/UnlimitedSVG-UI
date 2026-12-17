@@ -140,6 +140,29 @@ function renderColours() {
     return el("li", {}, control, text, el("span", { class: "soft" }, `used ${plural(entry.count, "time", "times")}`));
   }));
   if (!colours.length && state.doc) $("swatches").append(el("li", { class: "hint" }, "This SVG has no plain colours."));
+  renderMerge();
+}
+
+// Colours that look the same, merged into the most used of each group (see palette.py).
+function renderMerge() {
+  const merges = state.doc && state.doc.merges;
+  $("merge").hidden = !merges || !Object.values(merges).some(choice => choice.ops.length);
+  if ($("merge").hidden) return;
+  const choice = merges[$("merge-strength").value];
+  const merging = choice.before - choice.after;
+  $("merge-colours").disabled = !merging || isBusy(selectedMeta()) || state.assisting === state.selected;
+  $("merge-note").textContent = merging
+    ? `${plural(merging, "colour", "colours")} would join a similar one: ${choice.before} colours become ${choice.after}. Colours in gradients are left alone.`
+    : "No colours are this alike.";
+}
+
+function mergeColours() {
+  const strength = $("merge-strength").value, choice = state.doc && state.doc.merges[strength];
+  if (!choice || !choice.ops.length) return;
+  const merging = choice.before - choice.after;
+  edit(choice.ops, "Merge similar colours").then(done => {
+    if (done) notice(`Merged ${plural(merging, "colour", "colours")} into similar ones; ${choice.after} colours are left. Undo takes it back.`);
+  });
 }
 
 function renderTexts() {
@@ -210,6 +233,8 @@ function revealInCode() {
 
 export function initInspector() {
   for (const button of document.querySelectorAll(".tabs [role=tab]")) button.onclick = () => setTab(button.dataset.tab);
+  $("merge-strength").onchange = renderMerge;
+  $("merge-colours").onclick = mergeColours;
   $("code").addEventListener("click", event => {
     const element = event.target.closest(".element[data-uid]");
     if (element && !getSelection().toString()) selectElement(element.dataset.uid);

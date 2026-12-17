@@ -238,6 +238,9 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 .dot.big { width: 1.9rem; height: 1.7rem; }
 .eye { padding: 0 .35rem; font-size: .8rem; border-color: transparent; background: transparent; color: var(--ink-soft); opacity: 0; }
 .row:hover .eye, .eye:focus-visible, .eye[aria-pressed="true"] { opacity: 1; }
+.merge { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem .7rem; border-bottom: 1px solid var(--line); }
+.merge[hidden] { display: none; }
+.merge p { flex-basis: 100%; margin: 0; font-size: .85rem; color: var(--ink-soft); }
 .swatches li, .texts li { display: grid; align-items: center; gap: .5rem; padding: .3rem .7rem; }
 .swatches li { grid-template-columns: auto minmax(0, 7.5rem) 1fr; }
 .swatches input[type="text"] { font: .87rem var(--mono); }

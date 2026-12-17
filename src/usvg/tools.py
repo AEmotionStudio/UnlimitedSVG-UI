@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 
-from . import geometry, region
+from . import geometry, palette, region
 from .ops import ORDERS, SHAPES, OperationError, normalise_colour
 from .score import GRID
 from .store import BUSY
@@ -255,6 +255,16 @@ def get_selection(session):
 def replace_colour(session, old, new):
     session.change([{"op": "replace_colour", "old": old, "new": new}], f"Changed {old} to {new} everywhere")
     return f"Changed {old} to {new} everywhere it was used."
+
+
+def merge_similar_colours(session, strength="some"):
+    choice = palette.choices(session.document())[strength]
+    merging = choice["before"] - choice["after"]
+    if not merging:
+        return f"No colours are that alike; the document keeps its {choice['before']} colours."
+    session.change(choice["ops"], "Merge similar colours")
+    return (f"Merged {merging} {'colour' if merging == 1 else 'colours'} into similar ones; {choice['after']} of "
+            f"{choice['before']} are left. Colours in gradients were left alone.")
 
 
 def set_fill(session, element, value):
@@ -568,6 +578,12 @@ TOOLS = [
     Tool("replace_colour", "Change one colour to another everywhere it is used in the document.", replace_colour,
          {"old": {"type": "string", "description": "The colour in use now, as the outline shows it."}, "new": _COLOUR},
          ("old", "new"), edits=True),
+    Tool("merge_similar_colours", "Merge colours that look the same into one, the most used of each group, "
+         "so the palette is short enough to recolour. One undo step.", merge_similar_colours,
+         {"strength": {"type": "string", "enum": list(palette.STRENGTHS),
+                       "description": "How alike colours must be: slight merges only near-identical ones, strong merges "
+                                      "colours that are clearly alike. Default some."}},
+         (), edits=True),
     Tool("set_text", "Change the wording of a text element.", _simple("set_text", "Reworded"),
          {"element": _ELEMENT, "text": {"type": "string", "description": "The new wording."}}, ("element", "text"), edits=True),
     Tool("rename", "Give an element a new name.", rename,

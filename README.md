@@ -240,9 +240,18 @@ The inspector on the right works on the same document:
 | Tab | What you can do |
 | --- | --- |
 | Layers | See the SVG's named groups; hide, rename or delete them; set the fill, stroke, stroke width and opacity of the selection |
-| Colours | Change a colour everywhere it is used |
+| Colours | Change a colour everywhere it is used; merge colours that look the same |
 | Text | Reword any text |
 | Code | Read the source; click a tag to select that element; copy the SVG |
+
+**Merge similar colours.** The model picks each shape's colour on its own, so
+one yellow can come out five slightly different ways. At the top of the
+Colours tab, choose how alike colours must be (nearly identical, very alike
+or alike) and press Merge: each group becomes its most used colour, in one
+undo step, and the palette is short enough to recolour a swatch at a time.
+Colours used in gradients are left alone, since merging them can flatten a
+soft gradient. On a busy social-media card, "very alike" took 75 colours to
+47 and the similarity to the image stayed within 0.001.
 
 Every edit can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z), and edits are
 saved as you go. After editing, "Check against the image" scores the result
@@ -323,7 +332,7 @@ The server answers only requests from this computer.
 | Tools | |
 | --- | --- |
 | Look | `list_documents`, `get_outline`, `find`, `get_selection`, `render`, `check_against_image` |
-| Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `set_text`, `rename` |
+| Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `merge_similar_colours`, `set_text`, `rename` |
 | Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
 | Add and remove | `add`, `delete`, `hide`, `show` |
 | History and files | `undo`, `redo`, `convert_image`, `export_svg` |

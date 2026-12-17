@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from .. import agent, region, textcheck, tools
+from .. import agent, palette, region, textcheck, tools
 from ..clean import clean as clean_svg
 from ..convert import TEMPERATURES, acceptable, pick_best, rank, run_attempt, warnings_for
 from ..engine import Engine, EngineError
@@ -385,7 +385,7 @@ class Workspace:
 
     def describe(self, document, history):
         return {"svg": document.to_svg(), "outline": document.outline(), "colours": document.colours(),
-                "texts": document.texts(),
+                "merges": palette.choices(document), "texts": document.texts(),
                 "undo": history.undo_stack[-1]["label"] if history.undo_stack else None,
                 "redo": history.redo_stack[-1]["label"] if history.redo_stack else None,
                 "created": document.created}

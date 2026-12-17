@@ -7,6 +7,13 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Merge similar colours.** The Colours tab can merge colours that look the
+  same, the model's five versions of one yellow for instance, into the most
+  used of each group, in one undo step. Three strengths, measured in OKLab;
+  colours used in gradients are left alone. On a busy card, 75 colours became
+  47 with the similarity to the image unchanged to within 0.001. The
+  assistant and MCP clients get `merge_similar_colours`.
+
 - **A text check.** The workspace reads the image's text with RapidOCR and
   compares it with the SVG's text, by position. Text that says something
   else, text that is missing (or drawn as shapes) and text the image does not
