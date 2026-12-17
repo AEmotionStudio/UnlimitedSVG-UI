@@ -33,6 +33,14 @@ been released, so entries are grouped by the day the work was pushed.
   canvas toolbar turns off the outlines the check draws over areas that
   differ from the image, in every view. The choice is kept between visits.
 
+### Changed
+
+- **A redraw is judged by its text first.** A redraw that makes the area's
+  text disagree with the image in more places is never kept, however much
+  closer its pixels are. One that fixes text is kept even if its pixels are
+  up to 2 points less alike. The message after a redraw says how many text
+  problems the area had before and after.
+
 ## 2026-12-15
 
 If you set usvg up before this, run `./install.sh` to build the new

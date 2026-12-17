@@ -135,6 +135,18 @@ def test_redrawing_the_same_area_again_replaces_the_earlier_redraw():
     assert 'id="redrawn-1"' not in svg and 'id="redrawn-2"' in svg
 
 
+@pytest.mark.parametrize("after, before, kept", [
+    (region.AreaScore(0.11, 0.70, text=0), region.AreaScore(0.10, 0.75, text=1), True),    # fixes text, a little worse to the eye
+    (region.AreaScore(0.20, 0.50, text=0), region.AreaScore(0.10, 0.75, text=1), False),   # fixes text, much worse to the eye
+    (region.AreaScore(0.02, 0.90, text=2), region.AreaScore(0.10, 0.75, text=1), False),   # looks better, garbles text
+    (region.AreaScore(0.05, 0.80, text=1), region.AreaScore(0.10, 0.75, text=1), True),    # same text, looks better
+    (region.AreaScore(0.05, 0.80), region.AreaScore(0.10, 0.75), True),                    # text unknown: the picture decides
+    (region.AreaScore(0.10, 0.75), region.AreaScore(0.10, 0.75), False),                   # no better is not kept
+])
+def test_text_decides_before_the_picture(after, before, kept):
+    assert after.beats(before) is kept
+
+
 def test_history_keeps_a_redraw_as_one_step():
     document, history = Document(DAMAGED), History()
     crop = region.crop_box(IMAGE.size, AREA)
@@ -163,6 +175,7 @@ def test_redrawing_an_area_through_the_api(tmp_path):
     meta = _wait(client, job)
     assert meta["state"] == "done" and meta["redrawing"] is None and meta["edited"] is True
     assert meta["message"].startswith("Redrew the area") and len(meta["attempts"]) == 1
+    assert "text that disagreed with the image in 1 place, now 0" in meta["message"]
     assert engine.temperatures == [0.0, 0.0]            # good at once, so no second try
 
     document = client.get(f"/api/jobs/{job}/document").json()

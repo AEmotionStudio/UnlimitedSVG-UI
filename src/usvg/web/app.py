@@ -276,7 +276,13 @@ class Workspace:
         if widened:                       # show the area actually being redrawn
             store.update(job_id, redrawing=list(area))
             self.announce(job_id)
-        before = region.score_area(Document(current).to_svg(export=True), image, area)
+        try:
+            lines = self.image_text(job_id)
+        except Exception as error:        # no OCR: judge by the picture alone
+            log.warning("text check skipped: %s", error)
+            lines = None
+        start = Document(current)
+        before = region.score_area(start.to_svg(export=True), image, area, start, lines)
         best = None                       # (score, crop, crop svg)
         try:
             for _temperature, crop, crop_svg, status in region.redraw(self.make_engine(), image, area,
@@ -287,15 +293,15 @@ class Workspace:
                     continue
                 trial = Document(current)
                 region.splice(trial, crop_svg, image.size, crop, area)
-                score = region.score_area(trial.to_svg(export=True), image, area)
+                score = region.score_area(trial.to_svg(export=True), image, area, trial, lines)
                 if best is None or score.key() < best[0].key():
                     best = (score, crop, crop_svg)
-                if score.differs <= region.GOOD_ENOUGH:
+                if score.good_enough():
                     break
         except EngineError as error:
             return "failed", str(error)
 
-        if best is None or best[0].key() >= before.key():
+        if best is None or not best[0].beats(before):
             return "same", "The redrawn area did not match the image any better, so nothing was changed."
         score, crop, crop_svg = best
         with self.lock(job_id):
@@ -304,8 +310,11 @@ class Workspace:
             history.undo_stack.append({"label": "Redraw an area", "undo": undo})
             history.redo_stack.clear()
             self.save(job_id, document, history)
+        text = ""
+        if before.text is not None and score.text != before.text:
+            text = f"; text that disagreed with the image in {before.text} {'place' if before.text == 1 else 'places'}, now {score.text}"
         return "kept", (f"Redrew the area{', widened to take in whole shapes' if widened else ''}: "
-                        f"{before.differs:.0%} of it differed from the image, now {score.differs:.0%}. Undo takes it back.")
+                        f"{before.differs:.0%} of it differed from the image, now {score.differs:.0%}{text}. Undo takes it back.")
 
     # ---- results and documents -------------------------------------------
 

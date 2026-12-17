@@ -20,7 +20,7 @@ import numpy as np
 from PIL import ImageFilter
 from skimage.metrics import structural_similarity
 
-from . import geometry
+from . import geometry, textcheck
 from .convert import run_attempt
 from .ops import UID, Document, _local
 from .sanitize import SVG_NS, XLINK_NS, sanitize
@@ -36,6 +36,7 @@ MIN_AREA = 0.02         # smallest area, as a share of the sheet's width or heig
 AREA_PIXELS = 384       # the area is rendered at least this many pixels across when it is scored
 TEMPERATURES = (0.0, 0.5)
 GOOD_ENOUGH = 0.02      # a redraw whose area has at most this share of differing pixels needs no second try
+TEXT_TRADE = 0.02       # a redraw that fixes text may leave up to this much more of the area's pixels differing
 GROUP_ID = "redrawn"
 
 # Attributes of the crop's <svg> that are not styling and so do not move to the group that replaces it.
@@ -49,9 +50,28 @@ _URL = re.compile(r"url\(\s*(['\"]?)#([^)'\"]+)\1\s*\)")
 class AreaScore:
     differs: float      # share of the area's pixels whose blurred colour is clearly off
     ssim: float
+    text: int | None = None     # places in the area where the text disagrees with the image's, when it is known
 
     def key(self):
-        return (round(self.differs, 3), -self.ssim)
+        """For choosing between redraws: right text first, then the picture."""
+        return (self.text or 0, round(self.differs, 3), -self.ssim)
+
+    def good_enough(self):
+        return self.differs <= GOOD_ENOUGH and not self.text
+
+    def beats(self, before):
+        """Whether a redraw with this score should replace an area that scored `before`.
+
+        Text decides first, because the picture score can rate a garbled title
+        better than an intact one. A redraw may not add text problems, and one
+        that removes some may cost a little of the picture's likeness.
+        """
+        if self.text is not None and before.text is not None:
+            if self.text > before.text:
+                return False
+            if self.text < before.text:
+                return self.differs <= before.differs + TEXT_TRADE
+        return (round(self.differs, 3), -self.ssim) < (round(before.differs, 3), -before.ssim)
 
 
 TILE = 3                # flagged cells are redrawn in tiles of at most this many cells each way
@@ -129,8 +149,21 @@ def crop_box(image_size, area):
     return tuple(round(value) for value in (left, top, right, bottom))
 
 
-def score_area(svg_text, image, area):
-    """How well the area of a rendered SVG matches the same area of the image."""
+def _centre_in(box, area):
+    x, y = box[0] + box[2] / 2, box[1] + box[3] / 2
+    return area[0] <= x <= area[0] + area[2] and area[1] <= y <= area[1] + area[3]
+
+
+def text_problems(document, image_lines, area):
+    """How many places in the area have text that disagrees with the image's."""
+    read = [line for line in image_lines if _centre_in(line.box, area)]
+    written = [line for line in textcheck.read_svg(document) if _centre_in(line.box, area)]
+    return len(textcheck.compare(read, written))
+
+
+def score_area(svg_text, image, area, document=None, image_lines=None):
+    """How well the area of a rendered SVG matches the same area of the image.
+    Given the document and the image's text, its text is counted in too."""
     x, y, width, height = area
     across = int(min(4096, max(512, AREA_PIXELS / width)))
     rendered = render(svg_text, across)
@@ -145,7 +178,8 @@ def score_area(svg_text, image, area):
     side = min(7, *grey[0].shape)
     side -= 1 - side % 2                                        # SSIM's window must be odd
     ssim = structural_similarity(*grey, data_range=255, win_size=max(3, side))
-    return AreaScore(differs=float((gap > PIXEL_DIFFERENCE).mean()), ssim=round(float(ssim), 3))
+    text = text_problems(document, image_lines, area) if document is not None and image_lines is not None else None
+    return AreaScore(differs=float((gap > PIXEL_DIFFERENCE).mean()), ssim=round(float(ssim), 3), text=text)
 
 
 def _prefix_ids(root, prefix):
