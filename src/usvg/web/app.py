@@ -9,6 +9,7 @@ the page, and later an agent, change a document the same way.
 import contextlib
 import io
 import json
+import logging
 import queue
 import threading
 import time
@@ -20,7 +21,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from .. import agent, region, tools
+from .. import agent, region, textcheck, tools
 from ..clean import clean as clean_svg
 from ..convert import TEMPERATURES, acceptable, pick_best, rank, run_attempt, warnings_for
 from ..engine import Engine, EngineError
@@ -30,6 +31,8 @@ from ..prepare import flatten_alpha
 from ..repair import repair_svg
 from ..score import GRID, compare, render_png
 from ..store import BUSY, Store
+
+log = logging.getLogger(__name__)
 
 MAX_UPLOAD = 25 * 2**20
 MAX_FILES = 20            # images accepted in one upload
@@ -316,12 +319,41 @@ class Workspace:
         attempt = meta["attempts"][index]
         cleaned, notes = clean_svg(svg)
         score = compare(cleaned, store.image(job_id))
+        document = Document(cleaned)
+        issues = self.text_issues(job_id, document)
         with self.lock(job_id):
             store.write(job_id, "result.svg", cleaned)
-            store.write(job_id, "doc.svg", Document(cleaned).to_svg())
+            store.write(job_id, "doc.svg", document.to_svg())
             store.remove(job_id, "history.json")
             store.update(job_id, chosen=index, ssim=score.ssim, flagged_cells=score.flagged, notes=notes,
-                         warnings=warnings_for(attempt["status"], score.ssim, len(score.flagged)), edited=False)
+                         warnings=warnings_for(attempt["status"], score.ssim, len(score.flagged)), edited=False,
+                         text_issues=issues)
+
+    def image_text(self, job_id):
+        """The text read from the job's image, read once and kept with the job."""
+        kept = self.store.read(job_id, "ocr.json")
+        if kept is not None:
+            return [textcheck.Line(line["text"], tuple(line["box"])) for line in json.loads(kept)]
+        lines = textcheck.read_image(self.store.image(job_id))
+        self.store.write(job_id, "ocr.json", json.dumps([{"text": line.text, "box": list(line.box)} for line in lines]))
+        return lines
+
+    def text_issues(self, job_id, document):
+        """Where the document's text disagrees with the image's, as plain data; None if the text cannot be read."""
+        try:
+            lines = self.image_text(job_id)
+        except Exception as error:          # no OCR engine, or it failed: the picture check still stands
+            log.warning("text check skipped: %s", error)
+            return None
+        issues = []
+        for issue in textcheck.check(document, lines):
+            item = issue.summary()
+            item["sentence"] = issue.sentence()
+            # One plain text element saying the wrong thing can be fixed by rewording it.
+            only = issue.uids[0] if len(issue.uids) == 1 else None
+            item["fix"] = only if issue.kind == "different" and only and len(document.find(only)) == 0 else None
+            issues.append(item)
+        return issues
 
     def open(self, job_id):
         """(Document, History) for a conversion that has a result. Call with the job's lock held."""
@@ -391,10 +423,13 @@ class Workspace:
     def check(self, job_id):
         """Compare the document as it is now with the image, and record the outcome."""
         meta = self.finished(job_id)
-        score = compare(self.export_svg(job_id), self.store.image(job_id))
+        with self.lock(job_id):
+            document = self.open(job_id)[0]
+        score = compare(document.to_svg(export=True), self.store.image(job_id))
         status = meta["attempts"][meta["chosen"]]["status"]
         self.store.update(job_id, ssim=score.ssim, flagged_cells=score.flagged,
-                          warnings=warnings_for(status, score.ssim, len(score.flagged)))
+                          warnings=warnings_for(status, score.ssim, len(score.flagged)),
+                          text_issues=self.text_issues(job_id, document))
         self.announce(job_id)
         return self.store.meta(job_id)
 

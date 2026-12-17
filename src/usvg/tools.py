@@ -428,18 +428,32 @@ def redo(session):
     return "Redid the last undone change."
 
 
+def _text_report(session, meta):
+    issues = meta.get("text_issues")
+    if issues is None:
+        return ""
+    if not issues:
+        return " The text matches the image."
+    x0, y0, width, height = geometry.sheet(session.document())
+    def where(area):
+        return f"(x {_show_number(round(x0 + area[0] * width))}, y {_show_number(round(y0 + area[1] * height))})"
+    lines = [f"{issue['sentence']} {where(issue['area'])}" + (f" Fix with set_text on {issue['fix']}." if issue.get("fix") else "")
+             for issue in issues[:12]]
+    return " Text that differs from the image: " + " ".join(lines)
+
+
 def check_against_image(session):
     meta = session.space.check(session.job_id)
     cells = meta["flagged_cells"]
     said = f"Similarity to the original image: {meta['ssim']:.2f} (1.00 is identical)."
     if not cells:
-        return said + " No area differs noticeably."
+        return said + " No area differs noticeably." + _text_report(session, meta)
     x, y, width, height = geometry.sheet(session.document())
     grid = 8
     areas = "; ".join(f"x {_show_number(round(x + column * width / grid))}-{_show_number(round(x + (column + 1) * width / grid))}, "
                       f"y {_show_number(round(y + row * height / grid))}-{_show_number(round(y + (row + 1) * height / grid))}"
                       for column, row in cells[:12])
-    return said + f" {len(cells)} of 64 areas differ: {areas}."
+    return said + f" {len(cells)} of 64 areas differ: {areas}." + _text_report(session, meta)
 
 
 # ---- for MCP clients only ---------------------------------------------------

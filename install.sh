@@ -81,7 +81,7 @@ elif command -v uv >/dev/null; then UV="$(command -v uv)"
 else UV=""; steps+=("uv, put in .uv/bin (about 20 MB)")
 fi
 
-[[ -x "$ROOT/.venv/bin/usvg" ]] || { steps+=("usvg itself, in .venv (about 0.5 GB)"); need_gb=$((need_gb + 1)); }
+[[ -x "$ROOT/.venv/bin/usvg" ]] || { steps+=("usvg itself, in .venv (about 0.8 GB)"); need_gb=$((need_gb + 1)); }
 
 vllm_stamp="$VLLM_VENV/.usvg-installed"
 if [[ ! -f "$vllm_stamp" || "$(cat "$vllm_stamp")" != "${VLLM_PINS[*]}" ]]; then

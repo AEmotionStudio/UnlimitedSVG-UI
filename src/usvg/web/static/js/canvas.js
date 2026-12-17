@@ -65,6 +65,25 @@ function zoomAt(factor, clientX, clientY) {
   applyView();
 }
 
+// Zoom so an area (shares of the sheet) fills about a third of the view.
+export function zoomToArea([x, y, width, height]) {
+  const across = Math.max(width * SHEET, 40), down = Math.max(height * sheetHeight(), 40);
+  const left = (state.mode === "side" ? SHEET + GAP : 0) + x * SHEET;
+  view.k = Math.min(40, stage.clientWidth / (across * 3), stage.clientHeight / (down * 3));
+  view.x = stage.clientWidth / 2 - (left + width * SHEET / 2) * view.k;
+  view.y = stage.clientHeight / 2 - (y + height / 2) * sheetHeight() * view.k;
+  view.fitted = false;
+  applyView();
+}
+
+// A text's box is tight and often thin: give the model some room around it.
+export function paddedArea([x, y, width, height]) {
+  const across = Math.max(width * 1.5, 0.08), down = Math.max(height * 2, 0.04);
+  const left = Math.min(Math.max(0, x + width / 2 - across / 2), 1 - across);
+  const top = Math.min(Math.max(0, y + height / 2 - down / 2), 1 - down);
+  return { x: Math.max(0, left), y: Math.max(0, top), width: Math.min(1, across), height: Math.min(1, down) };
+}
+
 function zoomToCell(column, row) {
   const cell = SHEET / state.grid, cellHeight = sheetHeight() / state.grid;
   const left = (state.mode === "side" ? SHEET + GAP : 0) + column * cell;
@@ -214,6 +233,18 @@ function renderCells() {
   const show = state.showCells && !!meta && !isBusy(meta) && meta.chosen !== null && state.mode !== "svg";
   cells.replaceChildren();
   if (!show) return;
+  for (const issue of meta.text_issues || []) {
+    const box = el("button", {
+      type: "button", class: "cell text", title: `${issue.sentence} Click to zoom in.`, "aria-label": issue.sentence,
+      onclick: event => {
+        event.stopPropagation();
+        if (picking) redrawArea(paddedArea(issue.area));
+        else zoomToArea(issue.area);
+      },
+    });
+    place(box, { x: issue.area[0], y: issue.area[1], width: issue.area[2], height: issue.area[3] });
+    cells.append(box);
+  }
   for (const [column, row] of meta.flagged_cells) {
     cells.append(el("button", {
       type: "button", class: "cell", title: "This area differs from the image. Click to zoom in.",

@@ -348,13 +348,32 @@ images whose output exists unless you pass `--overwrite`.
 ## Check the result
 
 The tool reports a similarity score and warns when areas differ from the
-image. It does not catch everything:
+image. In the workspace it also reads the image's text with an OCR model
+(RapidOCR, on the CPU, installed with usvg) and compares it with the SVG's
+text. A number with the right shape but the wrong digits passes the picture
+check, so this is what catches "2,447" written as "2-47". Each place where the
+two disagree is listed under the canvas and outlined in amber:
+
+| Problem | What you can do |
+| --- | --- |
+| The SVG's text says something else | Use the image's wording with one click (when the text is a single element), redraw the area, or show it |
+| The image's text is not text in the SVG | Redraw the area. A logo drawn as shapes is reported too and is usually fine |
+| The SVG has text the image does not | Delete it, or redraw the area |
+
+The image's text is read once per conversion, in a second or two, and kept
+with it. "Check against the image" compares the text again after edits. MCP
+clients get the same report from `check_against_image`.
+
+It does not catch everything:
 
 - **Missing thin lines can go unflagged.** A dropped connector or hairline
   changes too few pixels to register.
 - **A valid file can still be wrong.** In testing, a bar chart lost two bars
   and a donut chart gained a segment. Both are flagged, but only you can judge
   the fix.
+- **The OCR can misread too.** It reads plain and display text well, but very
+  small, curved or decorated text may be misread or skipped, and its reading
+  is what the SVG is compared with.
 
 Compare the SVG with the image before you rely on it. `--diff`, or the
 Differences mode in the workspace, shows where to look.

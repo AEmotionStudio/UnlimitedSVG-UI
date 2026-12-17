@@ -7,6 +7,16 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **A text check.** The workspace reads the image's text with RapidOCR and
+  compares it with the SVG's text, by position. Text that says something
+  else, text that is missing (or drawn as shapes) and text the image does not
+  have are listed under the canvas and outlined in amber, with one-click fixes:
+  use the image's wording, delete invented text, redraw the area, or show it.
+  It runs when a result is chosen and on every check; the image is read once
+  and kept with the conversion. `check_against_image` reports it to MCP
+  clients. Adds `rapidocr_onnxruntime` (about 175 MB with ONNX Runtime and
+  OpenCV); the environment is now about 0.8 GB.
+
 - **Redraw flagged areas**, under the canvas, redraws every area outlined in
   red, one after another, each as its own undo step. MCP clients get
   `redraw_area`, for an area in sheet units or every flagged one.

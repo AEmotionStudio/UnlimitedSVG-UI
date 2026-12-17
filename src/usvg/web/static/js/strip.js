@@ -3,7 +3,8 @@
 import { api } from "./api.js";
 import { $, el, plural } from "./util.js";
 import { state, on, selectedMeta, isBusy } from "./state.js";
-import { attempt, notice } from "./main.js";
+import { attempt, notice, edit } from "./main.js";
+import { zoomToArea, paddedArea } from "./canvas.js";
 
 const OUTCOME = { ok: "finished", looped: "got stuck in a loop", truncated: "ran out of room", invalid: "was not a valid SVG" };
 let ticker = null;
@@ -57,6 +58,35 @@ function liveCard(meta) {
       el("span", { class: "soft" }, `${seconds.toFixed(0)} s`))));
 }
 
+// One place where the SVG's text and the image's disagree, with what can be done about it.
+function textIssue(meta, issue) {
+  const actions = [];
+  if (issue.fix) actions.push(el("button", {
+    type: "button", title: "Give the SVG's text the wording the image has",
+    onclick: async () => {
+      if (await edit([{ op: "set_text", uid: issue.fix, text: issue.image }], "Fix text")) {
+        notice(`Changed the text to “${issue.image}”`);
+        attempt(() => api.check(meta.id));
+      }
+    },
+  }, `Use “${issue.image}”`));
+  if (issue.kind === "extra") actions.push(el("button", {
+    type: "button", title: "Delete this text from the SVG",
+    onclick: async () => {
+      if (await edit(issue.uids.map(uid => ({ op: "remove", uid })), "Delete text")) {
+        notice(`Deleted “${issue.svg}”`);
+        attempt(() => api.check(meta.id));
+      }
+    },
+  }, "Delete"));
+  actions.push(el("button", {
+    type: "button", title: "Have the model draw this part again from a larger crop of the image",
+    onclick: async () => { if (await attempt(() => api.redraw(meta.id, paddedArea(issue.area)))) notice("Redrawing that text"); },
+  }, "Redraw"));
+  actions.push(el("button", { type: "button", onclick: () => zoomToArea(issue.area) }, "Show"));
+  return el("li", {}, el("span", {}, issue.sentence), ...actions);
+}
+
 function render() {
   const meta = selectedMeta();
   clearInterval(ticker); ticker = null;
@@ -76,6 +106,7 @@ function render() {
   const messages = busy ? [] : [...(hasResult ? meta.warnings.map(text => [text, "warning"]) : []),
                                 ...(hasResult ? meta.notes.map(text => [text, ""]) : [])];
   $("messages").replaceChildren(...messages.map(([text, kind]) => el("li", { class: kind }, text[0].toUpperCase() + text.slice(1))));
+  $("text-issues").replaceChildren(...(busy || !hasResult ? [] : (meta.text_issues || []).map(issue => textIssue(meta, issue))));
 
   $("cancel").hidden = !busy || meta.state === "finishing";
   $("retry-box").hidden = busy;
