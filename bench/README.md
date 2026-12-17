@@ -73,8 +73,9 @@ scripts/serve_vllm.sh        # the same thing as `usvg engine`
 .venv-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
 ```
 
-The server reserves 80% of the GPU by default. Set `USVG_GPU_SHARE` to change
-that; the model itself needs about 6.8 GB plus the token cache.
+The server takes what is free when it starts, less 600 MB, up to 80% of the
+GPU. Set `USVG_GPU_SHARE` to fix the share instead; the model itself needs about
+6.8 GB plus the token cache, about 8.7 GB in all for a full 32768-token answer.
 
 `run_hf.py` does not load the model the way Baidu's `infer_hf.py` does. That
 script needs about 20 GB of RAM to load and more than 12 GB of GPU memory for

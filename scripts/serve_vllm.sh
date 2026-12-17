@@ -62,6 +62,31 @@ else
   echo "No user systemd here, so the model server runs without its 12 GB RAM cap." >&2
 fi
 
+# How much of the card the server takes. vLLM claims a share of the card's whole memory, so a fixed
+# 80% only fits when little else is on it: with a browser or a video player holding some too, the
+# server runs out partway through a conversion. Unless USVG_GPU_SHARE is set, the share is what is
+# free now, less 600 MB for the server's own overhead and for what else is running, and at most 80%.
+# The model needs about 8.7 GB for itself and a whole 32768-token answer; with less, vLLM refuses
+# to start with a message about its token cache, so say plainly what is wrong first.
+if [ -z "${USVG_GPU_SHARE:-}" ]; then
+  SHARE="$("$VENV/bin/python" -c '
+import torch
+free, total = torch.cuda.mem_get_info()
+room, needed = 600 * 2**20, 8900 * 2**20
+if free - room < needed:
+    print(f"short {free / 2**30:.1f} {(needed + room) / 2**30:.1f}")
+else:
+    print(f"{min(0.8, (free - room) / total):.3f}")' 2>/dev/null || echo 0.8)"
+  if [[ "$SHARE" == short* ]]; then
+    read -r _ FREE NEEDED <<<"$SHARE"
+    echo "Only $FREE GB of graphics memory is free and the model server needs about $NEEDED GB." >&2
+    echo "Close what is using the card (nvidia-smi lists it), or set USVG_GPU_SHARE to try anyway." >&2
+    exit 1
+  fi
+  USVG_GPU_SHARE="$SHARE"
+  echo "Taking ${USVG_GPU_SHARE} of the graphics card's memory, from what is free now." >&2
+fi
+
 cd "$DATA"
 exec ${CAP[@]+"${CAP[@]}"} \
   "$VENV/bin/python" -m vllm.entrypoints.cli.main serve "$MODEL" \

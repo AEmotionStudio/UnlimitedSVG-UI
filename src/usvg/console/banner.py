@@ -7,6 +7,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .. import __version__
+from ..gpu import NEEDED_MIB
 from .logo import MARK, MARK_SMALL, STUDIO, WORDMARK, colour_at, gradient
 
 ACCENT = colour_at(1.0)        # cyan, for headings
@@ -89,7 +90,7 @@ def details(info, settings):
                                          (f" · CUDA {gpu['cuda']}" if gpu.get("cuda") else "", "grey62")))
         if gpu.get("total"):
             free = gpu["total"] - (gpu["used"] or 0)
-            enough = free >= info.get("needed_mib", 9000)
+            enough = free >= info.get("needed_mib", NEEDED_MIB)
             _row(table, "GPU memory", Text.assemble(
                 bar((gpu["used"] or 0) / gpu["total"]), "  ", f"{gb(gpu['used'] or 0)} used of {gb(gpu['total'])}",
                 (f" · {gb(free)} free", "grey62"),
@@ -164,10 +165,10 @@ def problems(info, settings):
     gpu = info.get("gpu")
     if gpu and gpu.get("total") and settings.get("managed"):
         free = gpu["total"] - (gpu["used"] or 0)
-        if free < info.get("needed_mib", 9000):
+        if free < info.get("needed_mib", NEEDED_MIB):
             using = ", ".join(gpu.get("users") or [])
             found.append((AMBER, f"Only {gb(free)} of GPU memory is free and the model needs about "
-                                 f"{gb(info.get('needed_mib', 9000))}." + (f" In use by: {using}." if using else "")))
+                                 f"{gb(info.get('needed_mib', NEEDED_MIB))}." + (f" In use by: {using}." if using else "")))
     return found
 
 

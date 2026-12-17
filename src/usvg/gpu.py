@@ -23,7 +23,9 @@ import time
 
 from .paths import engine_log
 
-NEEDED_MIB = 9000         # free graphics memory the conversion model needs to start
+# Free graphics memory the conversion model needs to start: about 8.7 GB for itself with room for a
+# whole 32768-token answer, and the 600 MB scripts/serve_vllm.sh leaves for everything else.
+NEEDED_MIB = 9500
 START_TIMEOUT = 600       # seconds to wait for the conversion model to come up
 STOP_TIMEOUT = 30         # seconds to wait for it to go away
 

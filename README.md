@@ -45,10 +45,16 @@ the folder.
 | Need | Why |
 | --- | --- |
 | x86-64 Linux, or WSL2 on Windows | The model server (vLLM) and the PyTorch and CUDA versions the model is pinned to are built for Linux only. A Mac cannot run the model. |
-| An NVIDIA GPU with 12 GB of memory | The model takes about 6.8 GB, and the SVG it writes needs room on top. The server takes 80% of the card. |
+| An NVIDIA GPU with 12 GB of memory | The model takes about 6.8 GB, and the SVG it writes needs room on top. The server takes what is free when it starts, up to 80% of the card, and needs about 9.3 GB free. |
 | An NVIDIA driver that supports CUDA 13 | The model's pinned PyTorch is built for CUDA 13. `install.sh` checks this; it cannot install a driver for you. |
 | About 18 GB of free disk | 6.3 GB of weights and 9 GB for the model server's packages, plus room while installing. `install.sh` checks. |
 | [Ollama](https://ollama.com), optional | Only for the Assistant tab. |
+
+The model server takes what graphics memory is free when it starts, less
+600 MB for itself and the rest of the desktop, up to 80% of the card. A
+browser or video player holding a gigabyte or two is fine; with less than
+about 9.3 GB free, `usvg engine` says what to close. Set `USVG_GPU_SHARE`
+(for example `0.75`) to choose the share yourself.
 
 You do not need to install Python or uv. `install.sh` downloads uv if you do
 not have it, and always uses its own Python 3.12, whatever Python the system
@@ -171,6 +177,14 @@ result that lie entirely inside it are removed, and the new drawing is placed
 on top, clipped to the area. It is kept only if the area then matches the
 image better; otherwise nothing changes.
 
+A redraw is judged by its text first, then by its pixels. One that makes the
+area's text disagree with the image in more places is never kept, however
+much closer it looks; one that fixes text is kept even if it looks up to 2
+points less alike. Each try is also judged as its text alone, put in place of
+the old text over the old shapes, for when the model reads the words right
+but draws the pictures worse; whichever matches the image better is kept,
+and the message says which.
+
 The area is widened first to take in shapes it cuts through (a title, an
 emblem) when a good part of them is inside it, so half of an old shape is not
 left beside the new one; large shapes such as a background do not widen it.
@@ -192,8 +206,11 @@ boundary.
 In testing on a busy social-media card, redrawing the header, a stats panel
 and an activity grid raised the card's similarity from 0.69 to 0.73. The grid
 and header came out clearly better; a large stylised number was still not
-right. The score can rate an area better when it looks worse, so look at the
-result, and undo it if it is not.
+right. Judging by text turned down a legend redraw that looked closer but lost
+two percentages, and took the next try, which had them all. On that card the
+whole redraw beat its text alone every time. The score can rate an area
+better when it looks worse (a fixed title can come with a plainer emblem), so
+look at the result, and undo it if it is not.
 
 **Choose an attempt.** When the first attempt is poor the tool tries again at a
 higher temperature. Every attempt is kept and shown under the canvas with its

@@ -33,6 +33,17 @@ been released, so entries are grouped by the day the work was pushed.
   canvas toolbar turns off the outlines the check draws over areas that
   differ from the image, in every view. The choice is kept between visits.
 
+### Fixed
+
+- **The model server no longer runs out of graphics memory** when a browser
+  or a video player holds some of the card. It took a fixed 80% of the card,
+  which left nothing to spare once about 2 GB was in use elsewhere, and it
+  stopped partway through a conversion. It now takes what is free when it
+  starts, less 600 MB, up to 80%. `USVG_GPU_SHARE` still fixes the share.
+  With less than about 9.3 GB free, `usvg engine` says so plainly instead of
+  vLLM's message about its token cache, and the workspace asks for that much,
+  not 9 GB, which was too little for a full answer.
+
 ### Changed
 
 - **A redraw is judged by its text first.** A redraw that makes the area's
