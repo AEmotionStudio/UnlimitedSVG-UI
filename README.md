@@ -159,7 +159,35 @@ drag to pan.
 | Differences | The SVG with its differences from the image tinted red |
 | SVG only | The SVG alone, the clearest view for editing |
 
-Areas the check found different are outlined; click one to zoom to it.
+Areas the check found different are outlined in red; click one to zoom to it.
+"Show differing areas" above the canvas hides the outlines.
+
+**Redraw an area.** The model sees the whole image squeezed into one
+2048-pixel square, so small text and fine detail in a busy image can come out
+wrong. Press Redraw area, then drag over the part that is wrong, or click one
+of the red outlines. The model draws a crop around that area on its own, so it
+sees it much larger, and the result replaces the area: shapes of the old
+result that lie entirely inside it are removed, and the new drawing is placed
+on top, clipped to the area. It is kept only if the area then matches the
+image better; otherwise nothing changes.
+
+The area is widened first to take in shapes it cuts through (a title, an
+emblem) when a good part of them is inside it, so half of an old shape is not
+left beside the new one; large shapes such as a background do not widen it.
+The model draws the whole crop, so whatever its drawing has outside the area
+is dropped rather than kept out of sight. It takes about as long as a short
+conversion, is one undo step, and can be cancelled.
+
+The redrawn area is its own group (`redrawn-1`, `redrawn-2` and so on), drawn
+on top of everything else. Shapes that only touch its edge stay and are covered
+where they pass under it, and a line or edge can show a small step at the
+boundary.
+
+In testing on a busy social-media card, redrawing the header, a stats panel
+and an activity grid raised the card's similarity from 0.69 to 0.73. The grid
+and header came out clearly better; a large stylised number was still not
+right. The score can rate an area better when it looks worse, so look at the
+result, and undo it if it is not.
 
 **Choose an attempt.** When the first attempt is poor the tool tries again at a
 higher temperature. Every attempt is kept and shown under the canvas with its
@@ -304,6 +332,8 @@ images whose output exists unless you pass `--overwrite`.
 5. The SVG is cleaned: the padding is cropped away, model-only attributes are
    removed, and rectangles drawn as paths become `<rect>`. A cleanup step is
    kept only if the picture still renders the same.
+6. In the workspace, any area can then be redrawn from a larger crop of the
+   image and spliced back in (see [Workspace](#workspace)).
 
 ## Check the result
 

@@ -7,6 +7,7 @@ import { selectJob, attempt, notice } from "./main.js";
 
 function badge(meta) {
   if (meta.state === "queued") return ["waiting", "Waiting"];
+  if (meta.state === "running" && meta.redrawing) return ["running", "Redrawing an area"];
   if (meta.state === "running" || meta.state === "finishing") return ["running", "Converting"];
   if (meta.state === "failed") return ["bad", "Failed"];
   if (meta.state === "cancelled") return ["bad", "Cancelled"];

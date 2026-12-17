@@ -9,7 +9,8 @@ const OUTCOME = { ok: "finished", looped: "got stuck in a loop", truncated: "ran
 let ticker = null;
 
 function statusText(meta) {
-  if (meta.state === "queued") return "Waiting for its turn.";
+  if (meta.state === "queued") return meta.redrawing ? "Waiting for its turn to redraw the area." : "Waiting for its turn.";
+  if (meta.state === "running" && meta.redrawing) return "Redrawing the area outlined on the canvas";
   if (meta.state === "running") return meta.attempts.length ? "Trying again" : "Converting";
   if (meta.state === "finishing") return "Checking the result against the image";
   if (meta.chosen === null) return meta.message || "No SVG came out of this image.";
@@ -63,8 +64,8 @@ function render() {
 
   const busy = isBusy(meta), hasResult = meta.chosen !== null;
   $("attempts").replaceChildren(...meta.attempts.map((attempt_, index) => attemptCard(meta, attempt_, index)),
-                                ...(meta.state === "running" ? [liveCard(meta)] : []));
-  if (meta.state === "running") ticker = setInterval(() => {
+                                ...(meta.state === "running" && !meta.redrawing ? [liveCard(meta)] : []));
+  if (meta.state === "running" && !meta.redrawing) ticker = setInterval(() => {
     const card = $("attempts").querySelector(".writing");
     if (card) card.replaceWith(liveCard(meta));
   }, 500);

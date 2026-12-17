@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from .. import agent, tools
+from .. import agent, region, tools
 from ..clean import clean as clean_svg
 from ..convert import TEMPERATURES, acceptable, pick_best, rank, run_attempt, warnings_for
 from ..engine import Engine, EngineError
@@ -72,8 +72,9 @@ class Hub:
 class Live:
     """What is known about the attempt being generated right now, for one conversion."""
 
-    def __init__(self, job_id, hub, attempt_number):
+    def __init__(self, job_id, hub, attempt_number, quiet=False):
         self.job_id, self.hub, self.attempt_number = job_id, hub, attempt_number
+        self.quiet = quiet        # count tokens only: a redraw's preview would show the crop, not the sheet
         self.preview = None       # latest partial SVG; only the newest is kept
         self.code = ""            # tail of the source text behind that preview
         self.code_cut = False     # whether the tail leaves out earlier text
@@ -84,6 +85,8 @@ class Live:
 
     def on_text(self, text):
         self.tokens += 8          # convert calls this every 8 pieces of output
+        if self.quiet:
+            return
         now = time.monotonic()
         if now - self._last_preview < PREVIEW_INTERVAL:
             return
@@ -117,7 +120,7 @@ class Workspace:
         for meta in store.list():         # anything left mid-run by a previous process
             if meta["state"] in BUSY:
                 store.update(meta["id"], state="done" if meta["chosen"] is not None else "failed",
-                             message="usvg was stopped before this conversion finished.")
+                             message="usvg was stopped before this conversion finished.", redrawing=None)
         threading.Thread(target=self._work, daemon=True, name="usvg-worker").start()
 
     def lock(self, job_id):
@@ -137,28 +140,35 @@ class Workspace:
 
     def _work(self):
         while True:
-            kind, job_id, temperature = self.tasks.get()
+            kind, job_id, detail = self.tasks.get()   # detail: a temperature, or the area to redraw
             try:
                 if job_id in self.cancelled:
                     self.cancelled.discard(job_id)
                     meta = self.store.meta(job_id)
                     self.store.update(job_id, state="done" if meta["chosen"] is not None else "cancelled",
-                                      message="Cancelled before it started.")
+                                      message="Cancelled before it started.", redrawing=None)
                 else:
                     def waiting(text, job_id=job_id):
                         self.store.update(job_id, message=text)
                         self.announce(job_id)
                     with self.card.conversion(waiting):       # waits for the assistant, loads the model if needed
-                        self._run(job_id, TEMPERATURES if kind == "convert" else (temperature,), retry=kind == "retry")
+                        if kind == "redraw":
+                            self._redraw(job_id, detail)
+                        else:
+                            self._run(job_id, TEMPERATURES if kind == "convert" else (detail,), retry=kind == "retry")
             except KeyError:
                 pass                      # deleted while waiting
             except CardError as error:
                 with contextlib.suppress(KeyError):
                     meta = self.store.meta(job_id)
-                    self.store.update(job_id, state="done" if meta["chosen"] is not None else "failed", message=str(error))
+                    self.store.update(job_id, state="done" if meta["chosen"] is not None else "failed",
+                                      message=str(error), redrawing=None)
             except Exception as error:    # report anything to the page instead of stopping the worker
                 try:
-                    self.store.update(job_id, state="failed", message=f"Conversion failed: {error}")
+                    if kind == "redraw":      # the result is still there; only the redraw failed
+                        self.store.update(job_id, state="done", redrawing=None, message=f"Redrawing failed: {error}")
+                    else:
+                        self.store.update(job_id, state="failed", message=f"Conversion failed: {error}")
                 except KeyError:
                     pass
             finally:
@@ -206,6 +216,59 @@ class Workspace:
         elif not stopped and latest["ssim"] is not None and key(latest) < key(meta["attempts"][current]):
             self.choose(job_id, len(meta["attempts"]) - 1)
         store.update(job_id, state="done", message="Cancelled; kept the earlier attempts." if stopped else None)
+
+    def _redraw(self, job_id, area):
+        """Convert the crop around an area and splice the best redraw in, if it beats what is there."""
+        store = self.store
+        image = store.image(job_id)
+        store.update(job_id, state="running", redrawing=list(area), message=None)
+        self.announce(job_id)
+        with self.lock(job_id):
+            current = self.open(job_id)[0].to_svg()
+        asked, area = area, region.fit_area(Document(current), area)
+        widened = any(abs(a - b) > 1e-3 for a, b in zip(asked, area))
+        if widened:                       # show the area actually being redrawn
+            store.update(job_id, redrawing=list(area))
+            self.announce(job_id)
+        before = region.score_area(Document(current).to_svg(export=True), image, area)
+        live = self.live[job_id] = Live(job_id, self.hub, None, quiet=True)
+        best = None                       # (score, crop, crop svg)
+        stopped, failure = False, None
+        try:
+            for _temperature, crop, crop_svg, status in region.redraw(self.make_engine(), image, area,
+                                                                       should_stop=lambda: live.cancel):
+                if status == "cancelled":
+                    stopped = True
+                    break
+                if crop_svg is None:
+                    continue
+                trial = Document(current)
+                region.splice(trial, crop_svg, image.size, crop, area)
+                score = region.score_area(trial.to_svg(export=True), image, area)
+                if best is None or score.key() < best[0].key():
+                    best = (score, crop, crop_svg)
+                if score.differs <= region.GOOD_ENOUGH:
+                    break
+        except EngineError as error:
+            failure = str(error)
+
+        if stopped:
+            message = "Redrawing was cancelled; nothing was changed."
+        elif best is None or best[0].key() >= before.key():
+            message = failure or "The redrawn area did not match the image any better, so nothing was changed."
+        else:
+            score, crop, crop_svg = best
+            with self.lock(job_id):
+                document, history = self.open(job_id)
+                undo = region.splice(document, crop_svg, image.size, crop, area)
+                history.undo_stack.append({"label": "Redraw an area", "undo": undo})
+                history.redo_stack.clear()
+                self.save(job_id, document, history)
+            message = (f"Redrew the area{', widened to take in whole shapes' if widened else ''}: "
+                       f"{before.differs:.0%} of it differed from the image, now {score.differs:.0%}. Undo takes it back.")
+        self.check(job_id)                # the differing areas, measured again
+        store.update(job_id, state="done", redrawing=None, message=message)
+        self.announce(job_id, "document")
 
     # ---- results and documents -------------------------------------------
 
@@ -517,6 +580,22 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None)
         space.tasks.put(("retry", job_id, float(temperature)))
         space.announce(job_id)
         return {"queued": job_id, "attempt": len(meta["attempts"]) + 1}
+
+    @app.post("/api/jobs/{job_id}/redraw")
+    def redraw(job_id: str, payload: dict = Body(...)):
+        """Redraw one area of the result: x, y, width and height as shares of the sheet."""
+        finished(job_id)
+        idle(job_id)
+        try:
+            area = region.check_area([payload.get(name) for name in ("x", "y", "width", "height")])
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        if not space.card.can_convert():
+            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+        store.update(job_id, state="queued", message=None, redrawing=list(area))
+        space.tasks.put(("redraw", job_id, area))
+        space.announce(job_id)
+        return {"queued": job_id, "area": area}
 
     @app.post("/api/jobs/{job_id}/choose")
     def choose(job_id: str, payload: dict = Body(...)):

@@ -48,6 +48,8 @@
         <option value="line">Line</option>
         <option value="text">Text</option>
       </select>
+      <button id="redraw" type="button" disabled aria-pressed="false"
+              title="Drag over an area, or click a red outline, to have the model draw that area again, larger">Redraw area</button>
       <button id="undo" type="button" disabled>Undo</button>
       <button id="redo" type="button" disabled>Redo</button>
       <span class="zoom">
@@ -92,6 +94,8 @@
           <div class="holder" id="holder"></div>
           <img class="diff" id="diff" alt="The SVG with its differences from the image tinted red" draggable="false" hidden>
           <div class="cells" id="cells"></div>
+          <div class="pick" id="pick" hidden></div>
+          <div class="pick working" id="redrawing" hidden><span>Redrawing</span></div>
           <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Divider between image and SVG" aria-valuemin="0" aria-valuemax="100"><i></i></div>
         </div>
       </div>

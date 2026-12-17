@@ -10,7 +10,7 @@
 import { api } from "./api.js";
 import { $, el } from "./util.js";
 import { state, on, emit, selectedMeta, isBusy, canEdit } from "./state.js";
-import { selectElement, hoverElement } from "./main.js";
+import { selectElement, hoverElement, attempt, notice } from "./main.js";
 import { beginMove, beginHandle, dragTransform, endTransform } from "./editor.js";
 
 const SHEET = 800;         // width of a sheet in world units
@@ -18,6 +18,7 @@ const GAP = 40;            // space between the two sheets in side mode
 const MODES = ["slider", "side", "overlay", "diff", "svg"];
 const view = { x: 0, y: 0, k: 1, split: 0.5, fitted: true };
 let stage, world, holder, liveImage = null, liveUrl = null, shownJob = null, spaceDown = false;
+let picking = false;       // choosing an area to redraw
 
 const sheetHeight = () => { const meta = selectedMeta(); return meta ? SHEET * meta.height / meta.width : SHEET; };
 const worldWidth = () => (state.mode === "side" ? SHEET * 2 + GAP : SHEET);
@@ -108,7 +109,49 @@ function renderLayers() {
     if (diff.getAttribute("src") !== url) diff.src = url;
   }
   renderCells();
+  renderRedrawing();
   placeBoxes();
+}
+
+// ---- redrawing an area --------------------------------------------------------
+
+const place = (box, area) => Object.assign(box.style, {
+  left: `${area.x * 100}%`, top: `${area.y * 100}%`, width: `${area.width * 100}%`, height: `${area.height * 100}%` });
+
+// The outline of the area the model is redrawing, while it works.
+function renderRedrawing() {
+  const meta = selectedMeta(), box = $("redrawing");
+  const area = meta && isBusy(meta) && meta.redrawing;
+  box.hidden = !area;
+  if (area) place(box, { x: area[0], y: area[1], width: area[2], height: area[3] });
+}
+
+function renderRedrawButton() {
+  $("redraw").disabled = !canEdit();
+  if (picking && !canEdit()) setPicking(false);
+}
+
+export function setPicking(on) {
+  picking = on && canEdit();
+  stage.classList.toggle("picking", picking);
+  $("redraw").setAttribute("aria-pressed", String(picking));
+  $("pick").hidden = true;
+  if (picking) { selectElement(null); notice("Drag over the area to redraw, or click a red outline. Esc stops."); }
+}
+
+async function redrawArea(area) {
+  const meta = selectedMeta();
+  setPicking(false);
+  if (!meta) return;
+  if (area.width < 0.02 || area.height < 0.02) { notice("That area is too small to redraw. Drag over a larger one.", true); return; }
+  if (await attempt(() => api.redraw(meta.id, area))) notice("Redrawing the area. This takes as long as a short conversion.");
+}
+
+// Where a pointer is on the SVG sheet, as shares of it, kept inside it.
+function onSheet(event) {
+  const rect = $("sheet-svg").getBoundingClientRect();
+  const clamp = value => Math.min(1, Math.max(0, value));
+  return { x: clamp((event.clientX - rect.left) / rect.width), y: clamp((event.clientY - rect.top) / rect.height) };
 }
 
 function renderJob() {
@@ -125,6 +168,7 @@ function renderJob() {
     view.fitted = true;
   }
   stage.classList.toggle("drawing", isBusy(meta));
+  renderRedrawButton();
   renderLayers();
   if (view.fitted) fit();
 }
@@ -175,7 +219,11 @@ function renderCells() {
       type: "button", class: "cell", title: "This area differs from the image. Click to zoom in.",
       "aria-label": `Differing area, column ${column + 1}, row ${row + 1}`,
       style: `left:${column / state.grid * 100}%;top:${row / state.grid * 100}%;width:${100 / state.grid}%;height:${100 / state.grid}%`,
-      onclick: event => { event.stopPropagation(); zoomToCell(column, row); },
+      onclick: event => {
+        event.stopPropagation();
+        if (picking) redrawArea({ x: column / state.grid, y: row / state.grid, width: 1 / state.grid, height: 1 / state.grid });
+        else zoomToCell(column, row);
+      },
     }));
   }
 }
@@ -231,6 +279,12 @@ function initPointer() {
   stage.addEventListener("pointerdown", event => {
     if (event.button !== 0 && event.button !== 1) return;
     if (event.target.closest(".cell, .empty")) return;
+    if (picking && event.button === 0 && !spaceDown) {
+      drag = { kind: "pick", from: onSheet(event), moved: false, x: event.clientX, y: event.clientY };
+      stage.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     const handle = event.target.closest("[data-handle]");
     const start = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false };
     if (handle && canEdit() && event.button === 0) {
@@ -252,11 +306,20 @@ function initPointer() {
 
   stage.addEventListener("pointermove", event => {
     if (!drag) {
-      hoverElement(canEdit() ? resolveHit(event.target, event.ctrlKey || event.metaKey) : null);
+      hoverElement(canEdit() && !picking ? resolveHit(event.target, event.ctrlKey || event.metaKey) : null);
       return;
     }
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (drag.kind === "pick") {
+      drag.moved = true;
+      const to = onSheet(event);
+      drag.area = { x: Math.min(drag.from.x, to.x), y: Math.min(drag.from.y, to.y),
+                    width: Math.abs(to.x - drag.from.x), height: Math.abs(to.y - drag.from.y) };
+      $("pick").hidden = false;
+      place($("pick"), drag.area);
+      return;
+    }
     if (!drag.moved && drag.kind === "element") { beginMove(drag.x, drag.y); stage.classList.add("moving"); }
     drag.moved = true;
     if (drag.kind === "divider") {
@@ -279,6 +342,13 @@ function initPointer() {
     drag = null;
     stage.classList.remove("panning", "moving");
     const cancelled = event.type === "pointercancel";
+    if (finished.kind === "pick") {
+      $("pick").hidden = true;
+      if (cancelled) return;
+      if (finished.moved) redrawArea(finished.area);
+      else notice("Drag over the area to redraw, or click a red outline.");
+      return;
+    }
     if (finished.kind === "handle" || (finished.kind === "element" && finished.moved)) { endTransform(cancelled); return; }
     if (finished.moved || finished.kind === "divider" || cancelled) return;
     if (finished.kind === "pan") selectElement(null);
@@ -331,6 +401,8 @@ export function initCanvas() {
     renderCells();
   };
   $("fit").onclick = fit;
+  $("redraw").onclick = () => setPicking(!picking);
+  window.addEventListener("keydown", event => { if (event.key === "Escape" && picking) setPicking(false); });
   const centre = () => { const rect = stage.getBoundingClientRect(); return [rect.left + rect.width / 2, rect.top + rect.height / 2]; };
   $("zoom-in").onclick = () => zoomAt(1.25, ...centre());
   $("zoom-out").onclick = () => zoomAt(0.8, ...centre());
@@ -340,7 +412,7 @@ export function initCanvas() {
   on("job", renderJob);
   on("doc", renderDocument);
   on("live", renderLive);
-  on("select", placeBoxes);
+  on("select", () => { placeBoxes(); renderRedrawButton(); });
   on("hover", placeBoxes);
   setMode(state.mode);
   renderJob();

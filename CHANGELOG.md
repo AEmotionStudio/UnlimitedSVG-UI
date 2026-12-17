@@ -7,6 +7,15 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Redraw an area.** Redraw area, above the canvas, lets you drag over a part
+  of the result, or click a red outline, and have the model draw that part
+  again from a crop of the image, where it sees it much larger. The new
+  drawing replaces the area as a group of its own, clipped to it, and the old
+  shapes lying entirely inside it are removed. The area is first widened to
+  take in shapes it cuts through, and what the model drew outside the area is
+  dropped, not hidden. It is kept only if the area then matches the image
+  better. One undo step; can be cancelled. The workspace has a matching
+  `POST /api/jobs/{id}/redraw`.
 - **The red outlines can be hidden.** A "Show differing areas" box in the
   canvas toolbar turns off the outlines the check draws over areas that
   differ from the image, in every view. The choice is kept between visits.

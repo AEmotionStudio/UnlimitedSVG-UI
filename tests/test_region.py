@@ -1,0 +1,176 @@
+"""Tests for redrawing one area of a result: cropping, splicing, scoring, and the workspace job."""
+
+import re
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from usvg import region
+from usvg.ops import Document, History
+from usvg.prepare import content_box
+from usvg.score import compare
+from test_workspace import ScriptedEngine, _client, _upload, _wait
+
+FIXTURES = Path(__file__).parent / "fixtures"
+FLOWCHART = (FIXTURES / "flowchart.svg").read_text()
+IMAGE = Image.open(FIXTURES / "flowchart.png").convert("RGB")
+AREA = (0.25, 0.22, 0.5, 0.2)        # the "Load image" box of the flowchart
+# The flowchart with the "Load image" label wrong, as a model might have drawn it.
+DAMAGED = FLOWCHART.replace(">Load image<", ">Lood imoge xx<")
+BLANK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#808080"/></svg>'
+
+
+def model_output_for(crop):
+    """What the model would write for a crop of the flowchart: the crop centred on its square canvas."""
+    left, top, right, bottom = crop
+    x, y, width, _ = content_box(right - left, bottom - top)
+    scale = width / (right - left)
+    body = re.sub(r"^<svg[^>]*>|</svg>\s*$", "", FLOWCHART.strip())
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
+            f'<g transform="matrix({scale} 0 0 {scale} {x - scale * left} {y - scale * top})">{body}</g></svg>')
+
+
+def texts(svg):
+    return re.findall(r">([^<>]+)</text>", svg)
+
+
+# --- the parts ---------------------------------------------------------------------
+
+def test_the_crop_holds_the_area_with_context_and_stays_inside_the_image():
+    left, top, right, bottom = region.crop_box((1000, 2000), (0.1, 0.1, 0.3, 0.2))
+    assert left < 100 and top < 200 and right > 400 and bottom > 600
+    # A small area near an edge still gets a crop of a useful size, slid back inside the image.
+    left, top, right, bottom = region.crop_box((1000, 1000), (0.97, 0.0, 0.03, 0.03))
+    assert right == 1000 and top == 0 and right - left >= 200 and bottom - top >= 200
+
+
+def test_an_area_cutting_through_a_shape_is_widened_to_take_it_whole():
+    document = Document(FLOWCHART)
+    # The top half of the "Load image" box, and a strip that only grazes the big background.
+    x, y, width, height = region.fit_area(document, (0.36, 0.23, 0.28, 0.045))
+    assert x * 1024 == pytest.approx(350, abs=2) and (x + width) * 1024 == pytest.approx(674, abs=2)
+    assert y * 1024 < 238 and (y + height) * 1024 == pytest.approx(339, abs=2)
+    assert height < 0.2                                 # the background did not take it to the whole sheet
+
+
+@pytest.mark.parametrize("area", [(0, 0, 0.001, 0.5), (0.5, 0.5, "a", 0.2), (0, 0, float("nan"), 1), (1, 1, 0.5, 0.5)])
+def test_bad_areas_are_refused(area):
+    with pytest.raises(ValueError):
+        region.check_area(area)
+
+
+def test_an_area_running_off_the_sheet_is_trimmed():
+    assert region.check_area((0.9, -0.1, 0.5, 0.3)) == (0.9, 0.0, pytest.approx(0.1), 0.3)
+
+
+def test_a_good_redraw_fixes_the_area_and_undoes_exactly():
+    document = Document(DAMAGED)
+    original = document.to_svg()
+    crop = region.crop_box(IMAGE.size, AREA)
+    before = region.score_area(document.to_svg(export=True), IMAGE, AREA)
+
+    from usvg.convert import run_attempt
+    attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
+    undo = region.splice(document, attempt.svg, IMAGE.size, crop, AREA)
+    after = region.score_area(document.to_svg(export=True), IMAGE, AREA)
+    assert after.key() < before.key() and after.differs == 0
+
+    exported = document.to_svg(export=True)
+    # The wrong label inside the area is gone; the redrawn one is there, labels outside are kept once.
+    assert "Lood imoge xx" not in exported and texts(exported).count("Load image") == 1
+    # The model drew the whole crop; what the clip hides entirely is not kept, so "Start" is there once.
+    assert texts(exported).count("Start") == 1
+    assert 'id="redrawn-1"' in exported and "redrawn1-" not in exported.split('id="redrawn-1"')[0]
+    assert compare(exported, IMAGE).ssim > 0.95
+
+    document.apply(undo, internal=True)
+    assert document.to_svg() == original
+
+
+def test_ids_in_the_redraw_do_not_clash_with_the_document():
+    crop = region.crop_box(IMAGE.size, AREA)
+    with_gradient = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g">'
+                     '<stop stop-color="#f00"/></linearGradient></defs><rect id="r" width="5" height="10" fill="url(#g)"/>'
+                     '<use href="#r" x="5"/></svg>')
+    lower = (0.25, 0.6, 0.5, 0.2)
+    document = Document(FLOWCHART)
+    region.splice(document, with_gradient, IMAGE.size, crop, AREA)
+    region.splice(document, with_gradient, IMAGE.size, region.crop_box(IMAGE.size, lower), lower)
+    svg = document.to_svg(export=True)
+    ids = re.findall(r' id="([^"]+)"', svg)
+    assert len(ids) == len(set(ids))
+    assert 'fill="url(#redrawn1-g)"' in svg and 'fill="url(#redrawn2-g)"' in svg and 'href="#redrawn2-r"' in svg
+
+
+def test_redrawing_the_same_area_again_replaces_the_earlier_redraw():
+    crop = region.crop_box(IMAGE.size, AREA)
+    from usvg.convert import run_attempt
+    document = Document(DAMAGED)
+    for _ in range(2):
+        attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
+        region.splice(document, attempt.svg, IMAGE.size, crop, AREA)
+    svg = document.to_svg(export=True)
+    assert 'id="redrawn-1"' not in svg and 'id="redrawn-2"' in svg
+
+
+def test_history_keeps_a_redraw_as_one_step():
+    document, history = Document(DAMAGED), History()
+    crop = region.crop_box(IMAGE.size, AREA)
+    from usvg.convert import run_attempt
+    attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
+    before = document.to_svg()
+    history.undo_stack.append({"label": "Redraw an area",
+                               "undo": region.splice(document, attempt.svg, IMAGE.size, crop, AREA)})
+    redrawn = document.to_svg()
+    assert history.undo(document) == "Redraw an area" and document.to_svg() == before
+    assert history.redo(document) == "Redraw an area" and document.to_svg() == redrawn
+
+
+# --- through the workspace -----------------------------------------------------------
+
+def test_redrawing_an_area_through_the_api(tmp_path):
+    crop = region.crop_box(IMAGE.size, AREA)
+    engine = ScriptedEngine(DAMAGED, model_output_for(crop))
+    client = _client(tmp_path, engine)
+    job, = _upload(client, "flow.png")
+    _wait(client, job)
+    assert "Lood imoge xx" in client.get(f"/api/jobs/{job}/result.svg").text
+
+    queued = client.post(f"/api/jobs/{job}/redraw", json=dict(zip(("x", "y", "width", "height"), AREA)))
+    assert queued.status_code == 200, queued.text
+    meta = _wait(client, job)
+    assert meta["state"] == "done" and meta["redrawing"] is None and meta["edited"] is True
+    assert meta["message"].startswith("Redrew the area") and len(meta["attempts"]) == 1
+    assert engine.temperatures == [0.0, 0.0]            # good at once, so no second try
+
+    document = client.get(f"/api/jobs/{job}/document").json()
+    assert document["undo"] == "Redraw an area"
+    exported = client.get(f"/api/jobs/{job}/result.svg").text
+    assert "Lood imoge xx" not in exported and "Load image" in texts(exported)
+
+    undone = client.post(f"/api/jobs/{job}/undo").json()
+    assert "Lood imoge xx" in undone["svg"] and undone["redo"] == "Redraw an area"
+
+
+def test_a_redraw_that_is_no_better_changes_nothing(tmp_path):
+    engine = ScriptedEngine(FLOWCHART, BLANK, BLANK)
+    client = _client(tmp_path, engine)
+    job, = _upload(client, "flow.png")
+    _wait(client, job)
+    before = client.get(f"/api/jobs/{job}/document").json()["svg"]
+
+    client.post(f"/api/jobs/{job}/redraw", json={"x": 0.25, "y": 0.22, "width": 0.5, "height": 0.2})
+    meta = _wait(client, job)
+    assert meta["state"] == "done" and "nothing was changed" in meta["message"] and meta["edited"] is False
+    assert engine.temperatures == [0.0, 0.0, 0.5]       # both tries were made
+    assert client.get(f"/api/jobs/{job}/document").json()["svg"] == before
+
+
+def test_redraw_requests_are_checked(tmp_path):
+    client = _client(tmp_path, ScriptedEngine(FLOWCHART))
+    job, = _upload(client, "flow.png")
+    _wait(client, job)
+    assert client.post(f"/api/jobs/{job}/redraw", json={"x": 0, "y": 0, "width": 0.001, "height": 0.5}).status_code == 400
+    assert client.post(f"/api/jobs/{job}/redraw", json={"x": 0}).status_code == 400
+    assert client.post("/api/jobs/nope/redraw", json={"x": 0, "y": 0, "width": 0.5, "height": 0.5}).status_code == 404
