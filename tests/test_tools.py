@@ -8,9 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from usvg import geometry, ops, score, tools
-from usvg.store import Store
-from usvg.web import app as web
+from unlimitedsvg_ui import geometry, ops, score, tools
+from unlimitedsvg_ui.store import Store
+from unlimitedsvg_ui.web import app as web
 
 from test_workspace import ScriptedEngine, _wait
 
@@ -386,7 +386,7 @@ def words(text):
 
 
 def test_the_assistant_edits_and_one_undo_takes_it_all_back(session):
-    from usvg import agent
+    from unlimitedsvg_ui import agent
     original = session.document().to_svg()
     model = ScriptedModel(calls(("set_fill", {"element": "bar", "value": "#ff0000"})),
                           calls(("move_to", {"element": "title", "place": "top-right"}), ("hide", {"element": "pair"})),
@@ -407,7 +407,7 @@ def test_the_assistant_edits_and_one_undo_takes_it_all_back(session):
 
 
 def test_a_picture_of_the_document_goes_with_the_request_only_when_asked(session):
-    from usvg import agent
+    from unlimitedsvg_ui import agent
     plain, seeing = ScriptedModel(words("Nothing to do.")), ScriptedModel(words("Nothing to do."))
     agent.run(session, "Look", "any", plain)
     agent.run(session, "Look", "any", seeing, picture=True)
@@ -417,7 +417,7 @@ def test_a_picture_of_the_document_goes_with_the_request_only_when_asked(session
 
 
 def test_the_assistant_recovers_from_mistakes_and_gives_up_when_stuck(session):
-    from usvg import agent
+    from unlimitedsvg_ui import agent
     model = ScriptedModel(calls(("set_fill", {"element": "the-bar", "value": "#ff0000"})),
                           calls(("paint", {"element": "bar"})),
                           calls(("set_fill", '{"element": "bar", "value": "#ff0000"}')),      # arguments as text
@@ -434,7 +434,7 @@ def test_the_assistant_recovers_from_mistakes_and_gives_up_when_stuck(session):
 
 
 def test_the_assistant_stops_at_the_step_limit_on_request_and_when_ollama_fails(session):
-    from usvg import agent
+    from unlimitedsvg_ui import agent
     before = session.document().to_svg()
     endless = ScriptedModel(*[calls(("move", {"element": "bar", "dx": 1}))] * 50)
     outcome = agent.run(tools.Session(session.space, session.job_id), "nudge forever", "any", endless, max_steps=5)
@@ -460,7 +460,7 @@ def test_the_assistant_stops_at_the_step_limit_on_request_and_when_ollama_fails(
 
 
 def test_the_assistant_cannot_undo_what_it_did_not_do(session):
-    from usvg import agent
+    from unlimitedsvg_ui import agent
     tools.call(session, "set_fill", {"element": "bar", "value": "#abcdef"})            # the user's own edit
     model = ScriptedModel(calls(("undo", {})), words("I have nothing to undo."))
     outcome = agent.run(tools.Session(session.space, session.job_id), "undo that", "any", model)
@@ -484,7 +484,7 @@ class FakeEngineProcess:
 
 
 def make_card(state, **options):
-    from usvg import gpu
+    from unlimitedsvg_ui import gpu
     said, unloaded = [], []
     card = gpu.Card(lambda: state.get("up", False), launch=options.pop("launch", lambda: FakeEngineProcess(state)),
                     unload=unloaded.append, free=options.pop("free", lambda: 11000), who=lambda: ["blender (7000 MiB)"],
@@ -519,16 +519,16 @@ def test_the_card_is_handed_back_and_forth():
 
 
 def test_the_card_never_stops_what_it_did_not_start():
-    from usvg import gpu
+    from unlimitedsvg_ui import gpu
     by_hand = gpu.Card(lambda: True)                                         # a model server someone started themselves
-    with pytest.raises(gpu.CardError, match="started outside usvg"):
+    with pytest.raises(gpu.CardError, match="started outside UnlimitedSVG-UI"):
         with by_hand.assistant("small-model"):
             pass
     with by_hand.conversion():
         pass
     absent = gpu.Card(lambda: False)
     assert not absent.can_convert()
-    with pytest.raises(gpu.CardError, match="usvg engine"):
+    with pytest.raises(gpu.CardError, match="unlimitedsvg-ui engine"):
         with absent.conversion():
             pass
     with absent.assistant("small-model"):                                    # nothing in the way: go ahead
@@ -536,7 +536,7 @@ def test_the_card_never_stops_what_it_did_not_start():
 
 
 def test_the_card_explains_when_it_cannot_load():
-    from usvg import gpu
+    from unlimitedsvg_ui import gpu
     state = {}
     crowded, _, _ = make_card(state, free=lambda: 2000)
     with pytest.raises(gpu.CardError, match=r"Only 2000 MiB .* blender \(7000 MiB\)"):
@@ -574,7 +574,7 @@ def assistant_client(tmp_path, model):
     score.render(SHAPES, 256).save(buffer, "PNG")
     job = client.post("/api/jobs", files=[("files", ("shapes.png", buffer.getvalue(), "image/png"))]).json()["added"][0]["id"]
     _wait(client, job)
-    application.state.workspace.card = __import__("usvg.gpu", fromlist=["Card"]).Card(lambda: False)   # no conversion model in the way
+    application.state.workspace.card = __import__("unlimitedsvg_ui.gpu", fromlist=["Card"]).Card(lambda: False)   # no conversion model in the way
     return client, job
 
 
@@ -646,14 +646,14 @@ def test_the_page_cannot_edit_while_the_assistant_works_and_stop_ends_it(tmp_pat
 
 
 def test_the_assistant_says_why_it_cannot_start(tmp_path):
-    from usvg import agent
+    from unlimitedsvg_ui import agent
     model = FakeOllama(agent.OllamaError("Ollama is not answering at http://127.0.0.1:11434. Start it with: ollama serve"))
     client, job = assistant_client(tmp_path, model)
     client.post(f"/api/jobs/{job}/assistant", json={"request": "anything", "model": "small-model"})
     assert "Ollama is not answering" in finished_turns(client, job)[0]["error"]
-    client.app.state.workspace.card = __import__("usvg.gpu", fromlist=["Card"]).Card(lambda: True)      # a model server started by hand
+    client.app.state.workspace.card = __import__("unlimitedsvg_ui.gpu", fromlist=["Card"]).Card(lambda: True)      # a model server started by hand
     client.post(f"/api/jobs/{job}/assistant", json={"request": "anything", "model": "small-model"})
-    assert "started outside usvg" in finished_turns(client, job, 2)[1]["error"]
+    assert "started outside UnlimitedSVG-UI" in finished_turns(client, job, 2)[1]["error"]
 
 
 def test_a_change_that_pushes_something_off_the_sheet_says_so(session):

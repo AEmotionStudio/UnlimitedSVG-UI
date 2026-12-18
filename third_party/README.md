@@ -9,7 +9,7 @@ at the pinned revision into `unlimited-svg/model/`. By hand:
   --exclude "assets/*" --local-dir third_party/unlimited-svg/model
 ```
 
-usvg needs only the weights. Baidu's code repository is useful for reading
+UnlimitedSVG-UI needs only the weights. Baidu's code repository is useful for reading
 how the model is meant to be run, and is not needed to run it:
 
 ```sh

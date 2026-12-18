@@ -8,9 +8,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VENV="${USVG_VLLM_VENV:-$ROOT/.venv-vllm}"
+VENV="${UNLIMITEDSVG_VLLM_VENV:-$ROOT/.venv-vllm}"
 MODEL="$ROOT/third_party/unlimited-svg/model"
-DATA="${USVG_HOME:-$ROOT/data}"
+DATA="${UNLIMITEDSVG_HOME:-$ROOT/data}"
 CACHE="$DATA/cache"
 
 [ -x "$VENV/bin/python" ] || { echo "No model server environment at $VENV. Run ./install.sh first." >&2; exit 1; }
@@ -24,7 +24,7 @@ export TMPDIR="$DATA/tmp/vllm"
 # private folder of the user's instead. Sockets hold no data.
 RPC="$DATA/tmp"
 if (( ${#RPC} + 37 > 107 )); then
-  RPC="${XDG_RUNTIME_DIR:-/tmp}/usvg-$(id -u)"
+  RPC="${XDG_RUNTIME_DIR:-/tmp}/unlimitedsvg-ui-$(id -u)"
   echo "This folder's path is too long for vLLM's sockets, so they go in $RPC." >&2
 fi
 mkdir -p "$TMPDIR" && mkdir -p -m 700 "$RPC"
@@ -64,11 +64,11 @@ fi
 
 # How much of the card the server takes. vLLM claims a share of the card's whole memory, so a fixed
 # 80% only fits when little else is on it: with a browser or a video player holding some too, the
-# server runs out partway through a conversion. Unless USVG_GPU_SHARE is set, the share is what is
+# server runs out partway through a conversion. Unless UNLIMITEDSVG_GPU_SHARE is set, the share is what is
 # free now, less 600 MB for the server's own overhead and for what else is running, and at most 80%.
 # The model needs about 8.7 GB for itself and a whole 32768-token answer; with less, vLLM refuses
 # to start with a message about its token cache, so say plainly what is wrong first.
-if [ -z "${USVG_GPU_SHARE:-}" ]; then
+if [ -z "${UNLIMITEDSVG_GPU_SHARE:-}" ]; then
   SHARE="$("$VENV/bin/python" -c '
 import torch
 free, total = torch.cuda.mem_get_info()
@@ -80,11 +80,11 @@ else:
   if [[ "$SHARE" == short* ]]; then
     read -r _ FREE NEEDED <<<"$SHARE"
     echo "Only $FREE GB of graphics memory is free and the model server needs about $NEEDED GB." >&2
-    echo "Close what is using the card (nvidia-smi lists it), or set USVG_GPU_SHARE to try anyway." >&2
+    echo "Close what is using the card (nvidia-smi lists it), or set UNLIMITEDSVG_GPU_SHARE to try anyway." >&2
     exit 1
   fi
-  USVG_GPU_SHARE="$SHARE"
-  echo "Taking ${USVG_GPU_SHARE} of the graphics card's memory, from what is free now." >&2
+  UNLIMITEDSVG_GPU_SHARE="$SHARE"
+  echo "Taking ${UNLIMITEDSVG_GPU_SHARE} of the graphics card's memory, from what is free now." >&2
 fi
 
 cd "$DATA"
@@ -93,6 +93,6 @@ exec ${CAP[@]+"${CAP[@]}"} \
   --served-model-name Unlimited-SVG --trust-remote-code \
   --no-enable-prefix-caching --mm-processor-cache-gb 0 \
   --limit-mm-per-prompt '{"image":1}' --max-model-len 32768 --max-num-seqs 1 \
-  --gpu-memory-utilization "${USVG_GPU_SHARE:-0.8}" \
+  --gpu-memory-utilization "${UNLIMITEDSVG_GPU_SHARE:-0.8}" \
   --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[1,2,4,8]}' \
   --host 127.0.0.1 --port 10000

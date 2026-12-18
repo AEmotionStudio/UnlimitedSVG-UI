@@ -1,6 +1,6 @@
 """Measure how well local Ollama models drive the editing tools.
 
-Runs a fixed set of requests through the real assistant loop (usvg.agent) and
+Runs a fixed set of requests through the real assistant loop (unlimitedsvg_ui.agent) and
 checks each outcome with code: where things ended up, what colour a point is,
 what the text says. Nothing is judged by eye.
 
@@ -26,10 +26,10 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from usvg import agent, geometry, score, tools  # noqa: E402
-from usvg.ops import normalise_colour  # noqa: E402
-from usvg.store import Store  # noqa: E402
-from usvg.web import app as web  # noqa: E402
+from unlimitedsvg_ui import agent, geometry, score, tools  # noqa: E402
+from unlimitedsvg_ui.ops import normalise_colour  # noqa: E402
+from unlimitedsvg_ui.store import Store  # noqa: E402
+from unlimitedsvg_ui.web import app as web  # noqa: E402
 
 DEFAULT_MODELS = ["eriktonon/qwen3.8-uncensored:9b", "eriktonon/deepseek-v4.1-flash-1017:9b",
                   "huihui_ai/gemma-4-abliterated:12b"]

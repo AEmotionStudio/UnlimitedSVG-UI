@@ -251,7 +251,7 @@ def tokens_css(document, name):
     ordered = sorted(named.items(), key=lambda item: item[1])
     first = "\n".join(f"  --{token}: {values[colour][pick[base]]};" for colour, token in ordered)
     second = "\n".join(f"    --{token}: {values[colour][pick[other]]};" for colour, token in ordered)
-    return (f"/* Colour tokens from {name}, made by usvg. It is drawn {base}; the {other} values apply when the "
+    return (f"/* Colour tokens from {name}, made by UnlimitedSVG-UI. It is drawn {base}; the {other} values apply when the "
             f"system is set to {other}. */\n"
             f":root {{\n{first}\n}}\n\n@media (prefers-color-scheme: {other}) {{\n  :root {{\n{second}\n  }}\n}}\n")
 
@@ -271,7 +271,7 @@ def themed(document):
         raise ExportError("This SVG has no plain colours to make themes from.")
     base, values = themes(document)
     other = "dark" if base == "light" else "light"
-    scope = "usvg-" + hashlib.sha1(json.dumps(sorted(named.items())).encode()).hexdigest()[:8]
+    scope = "unlimitedsvg-ui-" + hashlib.sha1(json.dumps(sorted(named.items())).encode()).hexdigest()[:8]
     for element in document.root.iter():
         styles = []
         for name in _COLOURED:
@@ -308,7 +308,7 @@ def animate(document, style="fade", seconds=1.6):
     height = geometry.sheet(document)[3]
     parents = {child: parent for parent in root.iter() for child in parent}
     for index, layer in enumerate(layers):
-        wrapper = ElementTree.Element(f"{{{SVG_NS}}}g", {"class": "usvg-in", "style": f"animation-delay:{index * step:.2f}s"})
+        wrapper = ElementTree.Element(f"{{{SVG_NS}}}g", {"class": "unlimitedsvg-ui-in", "style": f"animation-delay:{index * step:.2f}s"})
         position = list(root).index(layer)
         root.remove(layer)
         wrapper.append(layer)
@@ -318,15 +318,15 @@ def animate(document, style="fade", seconds=1.6):
                 if _local(element.tag) in _STROKABLE and len(element) == 0 \
                         and normalise_colour(_painted(element, "stroke", parents)) not in ("none", "transparent"):
                     element.set("pathLength", "1")
-                    element.set("class", " ".join(filter(None, [element.get("class"), "usvg-draw"])))
+                    element.set("class", " ".join(filter(None, [element.get("class"), "unlimitedsvg-ui-draw"])))
                     element.set("style", ";".join(filter(None, [element.get("style"), f"animation-delay:{index * step:.2f}s"])))
     rise = _n(height * 0.02)
-    css = (f"@keyframes usvg-in{{from{{opacity:0;transform:translateY({rise}px)}}to{{opacity:1;transform:none}}}}"
-           f".usvg-in{{animation:usvg-in .6s ease-out both}}")
+    css = (f"@keyframes unlimitedsvg-ui-in{{from{{opacity:0;transform:translateY({rise}px)}}to{{opacity:1;transform:none}}}}"
+           f".unlimitedsvg-ui-in{{animation:unlimitedsvg-ui-in .6s ease-out both}}")
     if style == "draw":
-        css += ("@keyframes usvg-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}"
-                ".usvg-draw{stroke-dasharray:1;animation:usvg-draw 1.2s ease-in-out both}")
-    css += "@media (prefers-reduced-motion:reduce){.usvg-in,.usvg-draw{animation:none}}"
+        css += ("@keyframes unlimitedsvg-ui-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}"
+                ".unlimitedsvg-ui-draw{stroke-dasharray:1;animation:unlimitedsvg-ui-draw 1.2s ease-in-out both}")
+    css += "@media (prefers-reduced-motion:reduce){.unlimitedsvg-ui-in,.unlimitedsvg-ui-draw{animation:none}}"
     element = ElementTree.Element(f"{{{SVG_NS}}}style")
     element.text = css
     root.insert(0, element)
@@ -395,7 +395,7 @@ def react(document, name, typescript=False):
     root = ElementTree.fromstring(document.to_svg(export=True))
     signature = "props: SVGProps<SVGSVGElement>" if typescript else "props"
     head = 'import type { SVGProps } from "react";\n\n' if typescript else ""
-    return (f"// {component}: drawn from {name} by usvg.\n{head}"
+    return (f"// {component}: drawn from {name} by UnlimitedSVG-UI.\n{head}"
             f"export default function {component}({signature}) {{\n  return (\n{_jsx(root, 2)}\n  );\n}}\n")
 
 

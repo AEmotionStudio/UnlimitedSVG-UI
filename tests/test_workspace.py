@@ -10,9 +10,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from usvg import ops, repair, sanitize, score
-from usvg.store import Store
-from usvg.web import app as web
+from unlimitedsvg_ui import ops, repair, sanitize, score
+from unlimitedsvg_ui.store import Store
+from unlimitedsvg_ui.web import app as web
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FLOWCHART = (FIXTURES / "flowchart.svg").read_text()

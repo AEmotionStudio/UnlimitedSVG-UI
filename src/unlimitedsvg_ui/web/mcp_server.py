@@ -20,10 +20,10 @@ from .. import __version__, tools
 from ..score import render_png
 
 INSTRUCTIONS = (
-    "usvg turns images into editable SVG and edits the result. Start with list_documents, or convert_image "
+    "UnlimitedSVG-UI turns images into editable SVG and edits the result. Start with list_documents, or convert_image "
     "to make a new document. Call get_outline before changing a document: it lists each element with its uid, "
     "name and box. Positions and sizes are in the sheet's own units; y grows downward. Every change can be "
-    "taken back with undo. Call render to see the document. Changes appear at once in the usvg page if it is open."
+    "taken back with undo. Call render to see the document. Changes appear at once in the UnlimitedSVG-UI page if it is open."
 )
 RENDER = types.Tool(
     name="render", description="A picture of the document as it is now, as a PNG.",
@@ -65,7 +65,7 @@ def build(space):
         return types.CallToolResult(content=[types.TextContent(type="text", text=result)],
                                     is_error=result.startswith("Error: "))
 
-    server = Server("usvg", version=__version__, title="usvg", instructions=INSTRUCTIONS,
+    server = Server("unlimitedsvg-ui", version=__version__, title="UnlimitedSVG-UI", instructions=INSTRUCTIONS,
                     on_list_tools=list_tools, on_call_tool=call_tool)
     # Stateless, plain JSON replies: every call stands alone, which is all these tools need.
     routes = server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True).routes

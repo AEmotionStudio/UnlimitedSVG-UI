@@ -1,8 +1,8 @@
-"""The Æmotion Studio mark and the usvg wordmark, as terminal text.
+"""The Æmotion Studio mark and the UnlimitedSVG-UI wordmark, as terminal text.
 
 MARK and MARK_SMALL come from docs/aemotion-studio-logo.png through
 scripts/make_logo.py (32 columns at threshold 80, 24 at 100). They are kept here
-as text so starting usvg never reads the picture.
+as text so starting UnlimitedSVG-UI never reads the picture.
 """
 
 from rich.text import Text
@@ -42,8 +42,11 @@ _LETTERS = {
     "s": ("▄▀▀▀▘", "▝▀▀▀▄", "▀▀▀▀ "),
     "v": ("█   █", "▝▙ ▟▘", " ▝█▘ "),
     "g": ("▄▀▀▀▘", "█ ▀▜▌", "▝▀▀▀▘"),
+    "-": ("   ", "▄▄▄", "   "),
+    "i": ("▀", "█", "█"),
 }
-WORDMARK = ["  ".join(_LETTERS[letter][row] for letter in "usvg") for row in range(3)]
+# The whole name is too wide beside the mark, so the banner writes it out underneath.
+WORDMARK = ["  ".join(_LETTERS[letter][row] for letter in "svg-ui") for row in range(3)]
 
 STUDIO = "Æmotion Studio"
 # Violet, blue, cyan.

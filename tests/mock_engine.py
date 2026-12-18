@@ -1,10 +1,10 @@
-"""A stand-in for the vLLM server, for working on usvg without the GPU.
+"""A stand-in for the vLLM server, for working on UnlimitedSVG-UI without the GPU.
 
     python tests/mock_engine.py [--port 10001] [--loop-first] [--delay 0.01] [--svg FILE]
 
 Replays tests/fixtures/flowchart.svg, or the file given with --svg, as a token stream. With --loop-first,
 any request at temperature 0 gets a looping output first, so the retry path
-can be seen. Point usvg at it with --engine-url http://127.0.0.1:10001/v1.
+can be seen. Point UnlimitedSVG-UI at it with --engine-url http://127.0.0.1:10001/v1.
 """
 
 import argparse
@@ -43,7 +43,7 @@ def make_handler(loop_first, delay, svg=None):
                 usage = {"choices": [], "usage": {"completion_tokens": len(text) // 3}}
                 self.wfile.write(f"data: {json.dumps(usage)}\n\ndata: [DONE]\n\n".encode())
             except (BrokenPipeError, ConnectionResetError):
-                pass   # the client stopped reading, as usvg does when it detects a loop
+                pass   # the client stopped reading, as UnlimitedSVG-UI does when it detects a loop
 
     return Handler
 

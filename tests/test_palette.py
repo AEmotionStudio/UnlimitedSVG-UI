@@ -3,10 +3,10 @@
 from PIL import Image
 from fastapi.testclient import TestClient
 
-from usvg import palette, tools
-from usvg.ops import Document
-from usvg.store import Store
-from usvg.web import app as web
+from unlimitedsvg_ui import palette, tools
+from unlimitedsvg_ui.ops import Document
+from unlimitedsvg_ui.store import Store
+from unlimitedsvg_ui.web import app as web
 from test_workspace import FIXTURES, ScriptedEngine, _upload, _wait
 
 FLOWCHART = (FIXTURES / "flowchart.svg").read_text()

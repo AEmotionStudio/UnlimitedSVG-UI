@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from usvg import ops, pathdata, score, tools
+from unlimitedsvg_ui import ops, pathdata, score, tools
 
 from test_tools import SHAPES, session  # noqa: F401  (session is a fixture)
 from test_workspace import BAR_CHART, FLOWCHART

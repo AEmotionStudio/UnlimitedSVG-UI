@@ -1,4 +1,4 @@
-"""Render the Æmotion Studio mark as terminal text, for src/usvg/console/logo.py.
+"""Render the Æmotion Studio mark as terminal text, for src/unlimitedsvg_ui/console/logo.py.
 
     .venv/bin/python scripts/make_logo.py [WIDTH] [THRESHOLD]
 

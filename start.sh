@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start usvg: the web page, which loads the model server itself, then open the browser.
+# Start UnlimitedSVG-UI: the web page, which loads the model server itself, then open the browser.
 # Ctrl+C stops everything this script started.
 #
 #   ./start.sh              start and open http://127.0.0.1:8765
@@ -28,9 +28,9 @@ done
 
 red() { if [[ -t 2 ]]; then printf '\033[1;31m✖\033[0m %s\n' "$*" >&2; else printf 'ERROR: %s\n' "$*" >&2; fi; }
 
-USVG="$ROOT/.venv/bin/usvg"
-if [[ ! -x "$USVG" ]]; then
-  red "usvg is not installed. Run ./install.sh first."
+APP="$ROOT/.venv/bin/unlimitedsvg-ui"
+if [[ ! -x "$APP" ]]; then
+  red "UnlimitedSVG-UI is not installed. Run ./install.sh first."
   exit 1
 fi
 
@@ -38,7 +38,7 @@ serve_pid=""
 cleanup() {
   trap - EXIT INT TERM HUP
   if [[ -n "$serve_pid" ]]; then
-    # Stopping the page also stops the model server it started; usvg says so itself.
+    # Stopping the page also stops the model server it started; UnlimitedSVG-UI says so itself.
     kill "$serve_pid" 2>/dev/null || true
     wait "$serve_pid" 2>/dev/null || true
   fi
@@ -47,15 +47,15 @@ trap cleanup EXIT INT TERM HUP    # HUP: the terminal window was closed
 
 engine_ready() { curl -sf -o /dev/null --max-time 2 "$ENGINE_URL/health"; }
 
-# usvg starts the model server itself, so it can unload it for the assistant and load it again.
+# UnlimitedSVG-UI starts the model server itself, so it can unload it for the assistant and load it again.
 # A model server that is already running is used as it is, and the banner says so.
 MANAGE=()
 engine_ready || MANAGE=(--manage-engine)
 
-"$USVG" serve --port "$PORT" ${MANAGE[@]+"${MANAGE[@]}"} ${SERVE_FLAGS[@]+"${SERVE_FLAGS[@]}"} &
+"$APP" serve --port "$PORT" ${MANAGE[@]+"${MANAGE[@]}"} ${SERVE_FLAGS[@]+"${SERVE_FLAGS[@]}"} &
 serve_pid=$!
 
-# Open the browser once the page answers, unless usvg stopped (it prints why).
+# Open the browser once the page answers, unless UnlimitedSVG-UI stopped (it prints why).
 if (( OPEN_BROWSER )) && command -v xdg-open >/dev/null; then
   for _ in $(seq 1 60); do
     kill -0 "$serve_pid" 2>/dev/null || break

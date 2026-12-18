@@ -1,4 +1,4 @@
-/* usvg workspace. The look is a drafting table: film-grey surround, white paper for the artwork,
+/* UnlimitedSVG-UI workspace. The look is a drafting table: film-grey surround, white paper for the artwork,
    navy ink for text and outlines, construction blue for whatever is selected or active. */
 
 :root {
@@ -61,7 +61,7 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 
 /* ---- top bar ---- */
 .top { display: flex; align-items: center; gap: 1rem; padding: .55rem 1rem; border-bottom: 1px solid var(--rule); background: var(--panel); }
-.top h1 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -.02em; }
+.top h1 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -.02em; white-space: nowrap; }
 .notice { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); }
 .engine { display: flex; align-items: center; gap: .45rem; font-size: .93rem; color: var(--ink-soft); white-space: nowrap; }
 .engine i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--rule); }

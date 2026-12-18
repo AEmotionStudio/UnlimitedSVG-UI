@@ -7,11 +7,11 @@ import pytest
 from PIL import Image
 from fastapi.testclient import TestClient
 
-from usvg import geometry, textcheck, textfix, tools
-from usvg.ops import Document, OperationError
-from usvg.store import Store
-from usvg.textcheck import Line
-from usvg.web import app as web
+from unlimitedsvg_ui import geometry, textcheck, textfix, tools
+from unlimitedsvg_ui.ops import Document, OperationError
+from unlimitedsvg_ui.store import Store
+from unlimitedsvg_ui.textcheck import Line
+from unlimitedsvg_ui.web import app as web
 from test_workspace import ScriptedEngine, _client, _upload, _wait
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -145,7 +145,7 @@ def test_added_text_can_be_stretched_and_made_bold():
 # --- on the command line -------------------------------------------------------------
 
 def test_the_check_command_reports_picture_and_text(tmp_path, capsys):
-    from usvg import cli
+    from unlimitedsvg_ui import cli
     good, bad = tmp_path / "good.svg", tmp_path / "bad.svg"
     good.write_text(FLOWCHART)
     bad.write_text(DAMAGED)
@@ -159,7 +159,7 @@ def test_the_check_command_reports_picture_and_text(tmp_path, capsys):
 
 
 def test_convert_runs_the_text_check_unless_told_not_to(tmp_path, capsys, monkeypatch):
-    from usvg import cli
+    from unlimitedsvg_ui import cli
     monkeypatch.setattr(cli, "_engine", lambda args: ScriptedEngine(DAMAGED))
     source = tmp_path / "flow.png"
     source.write_bytes((FIXTURES / "flowchart.png").read_bytes())

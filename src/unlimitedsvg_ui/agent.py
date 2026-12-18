@@ -21,14 +21,14 @@ import httpx
 
 from . import score, tools
 
-OLLAMA_URL = os.environ.get("USVG_OLLAMA_URL", "http://127.0.0.1:11434")
+OLLAMA_URL = os.environ.get("UNLIMITEDSVG_OLLAMA_URL", "http://127.0.0.1:11434")
 MAX_STEPS = 20            # model replies in one request
 MAX_FAILURES = 4          # tool errors in a row before giving up
 # Models to offer first, best first. Set from the measurements in bench/README.md.
 PREFERRED = ["eriktonon/deepseek-v4.1-flash-1017:9b", "huihui_ai/gemma-4-abliterated:12b", "eriktonon/qwen3.8-uncensored:9b"]
 CONTEXT = 16384           # tokens; the tool list and an outline need more than Ollama's default
 
-SYSTEM = """You are the editing assistant in usvg, an editor for SVG drawings that were converted from images. \
+SYSTEM = """You are the editing assistant in UnlimitedSVG-UI, an editor for SVG drawings that were converted from images. \
 You change the open document only by calling the tools you are given.
 
 Rules:

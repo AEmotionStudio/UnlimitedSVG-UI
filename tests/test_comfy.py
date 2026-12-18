@@ -7,9 +7,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from usvg import comfy
-from usvg.store import Store
-from usvg.web import app as web
+from unlimitedsvg_ui import comfy
+from unlimitedsvg_ui.store import Store
+from unlimitedsvg_ui.web import app as web
 from mock_comfyui import serve
 from test_tools import make_card
 from test_workspace import FIXTURES, ScriptedEngine, _wait
@@ -19,7 +19,7 @@ WORKFLOW = {
     "3": {"class_type": "KSampler", "inputs": {"seed": "{{seed}}", "steps": 8, "model": ["4", 0]}},
     "5": {"class_type": "EmptyLatentImage", "inputs": {"width": "{{width}}", "height": "{{height}}", "batch_size": 1}},
     "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{prompt}}, high quality", "clip": ["4", 1]}},
-    "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "usvg"}},
+    "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "unlimitedsvg-ui"}},
 }
 
 
@@ -41,7 +41,7 @@ def comfyui():
 def workflow(tmp_path, monkeypatch):
     path = tmp_path / "text-to-image.json"
     path.write_text(json.dumps(WORKFLOW))
-    monkeypatch.setenv("USVG_COMFYUI_WORKFLOW", str(path))
+    monkeypatch.setenv("UNLIMITEDSVG_COMFYUI_WORKFLOW", str(path))
     return path
 
 
@@ -138,7 +138,7 @@ def test_a_failed_drawing_says_why(tmp_path, comfyui, workflow):
 
 
 def test_mcp_clients_can_draw(tmp_path, comfyui, workflow):
-    from usvg import tools
+    from unlimitedsvg_ui import tools
     client_comfy, _ = comfyui
     card, _, _ = make_card({})
     application = web.create_app("http://engine.invalid/v1", store=Store(tmp_path / "history"),
@@ -151,10 +151,10 @@ def test_mcp_clients_can_draw(tmp_path, comfyui, workflow):
 
 
 def test_drawing_leaves_a_conversion_model_it_did_not_start(tmp_path):
-    from usvg import gpu
+    from unlimitedsvg_ui import gpu
     said, released = [], []
     by_hand = gpu.Card(lambda: True)
     with by_hand.drawing(lambda: released.append(True), said.append):
         assert by_hand.status()["holder"] == "drawing"
-    assert "started outside usvg and stays loaded" in said[0] and released == [True]
+    assert "started outside UnlimitedSVG-UI and stays loaded" in said[0] and released == [True]
     assert by_hand.status()["holder"] == "conversion"

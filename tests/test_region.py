@@ -6,14 +6,14 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from usvg import region
-from usvg.ops import Document, History
-from usvg.prepare import content_box
+from unlimitedsvg_ui import region
+from unlimitedsvg_ui.ops import Document, History
+from unlimitedsvg_ui.prepare import content_box
 from fastapi.testclient import TestClient
 
-from usvg.score import compare
-from usvg.store import Store
-from usvg.web import app as web
+from unlimitedsvg_ui.score import compare
+from unlimitedsvg_ui.store import Store
+from unlimitedsvg_ui.web import app as web
 from test_workspace import ScriptedEngine, _client, _upload, _wait
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -91,7 +91,7 @@ def test_a_good_redraw_fixes_the_area_and_undoes_exactly():
     crop = region.crop_box(IMAGE.size, AREA)
     before = region.score_area(document.to_svg(export=True), IMAGE, AREA)
 
-    from usvg.convert import run_attempt
+    from unlimitedsvg_ui.convert import run_attempt
     attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
     undo = region.splice(document, attempt.svg, IMAGE.size, crop, AREA)
     after = region.score_area(document.to_svg(export=True), IMAGE, AREA)
@@ -128,7 +128,7 @@ def test_a_text_only_redraw_swaps_the_words_and_keeps_the_shapes():
     document = Document(DAMAGED)
     original = document.to_svg()
     crop = region.crop_box(IMAGE.size, AREA)
-    from usvg.convert import run_attempt
+    from unlimitedsvg_ui.convert import run_attempt
     attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
     undo = region.splice(document, attempt.svg, IMAGE.size, crop, AREA, text_only=True)
 
@@ -157,7 +157,7 @@ def test_a_text_only_redraw_with_no_text_changes_nothing():
 
 def test_redrawing_the_same_area_again_replaces_the_earlier_redraw():
     crop = region.crop_box(IMAGE.size, AREA)
-    from usvg.convert import run_attempt
+    from unlimitedsvg_ui.convert import run_attempt
     document = Document(DAMAGED)
     for _ in range(2):
         attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
@@ -181,7 +181,7 @@ def test_text_decides_before_the_picture(after, before, kept):
 def test_history_keeps_a_redraw_as_one_step():
     document, history = Document(DAMAGED), History()
     crop = region.crop_box(IMAGE.size, AREA)
-    from usvg.convert import run_attempt
+    from unlimitedsvg_ui.convert import run_attempt
     attempt = run_attempt(ScriptedEngine(model_output_for(crop)), IMAGE.crop(crop), 0.0)
     before = document.to_svg()
     history.undo_stack.append({"label": "Redraw an area",
@@ -297,7 +297,7 @@ def test_nothing_flagged_means_nothing_to_redraw(tmp_path):
 
 
 def test_the_mcp_tool_redraws_an_area_given_in_sheet_units(tmp_path):
-    from usvg import tools
+    from unlimitedsvg_ui import tools
     crop = region.crop_box(IMAGE.size, AREA)
     engine = ScriptedEngine(DAMAGED, model_output_for(crop))
     application = web.create_app("http://engine.invalid/v1", store=Store(tmp_path / "history"), make_engine=lambda: engine)

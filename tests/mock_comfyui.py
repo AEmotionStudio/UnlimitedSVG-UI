@@ -1,7 +1,7 @@
 """A stand-in for ComfyUI, for trying text-to-SVG without an image model.
 
     python tests/mock_comfyui.py --port 8189 --picture tests/fixtures/flowchart.png --delay 1
-    USVG_COMFYUI_URL=http://127.0.0.1:8189 usvg serve
+    UNLIMITEDSVG_COMFYUI_URL=http://127.0.0.1:8189 unlimitedsvg-ui serve
 
 It accepts any workflow, takes --delay seconds, and "draws" the --picture
 file. It keeps the last workflow it was sent, filled in, for tests to read;

@@ -1,4 +1,4 @@
-"""The start-up banner: the studio mark, the usvg title, and what this computer has."""
+"""The start-up banner: the studio mark, the UnlimitedSVG-UI title, and what this computer has."""
 
 from rich.console import Group
 from rich.padding import Padding
@@ -44,7 +44,7 @@ def title_block(settings):
     lines = [
         gradient(WORDMARK),
         Text(""),
-        Text.assemble(("Unlimited SVG", "bold"), ("  v" + __version__, "grey62")),
+        Text.assemble(("UnlimitedSVG-UI", "bold"), ("  v" + __version__, "grey62")),
         Text("Images to editable SVG, on your own GPU", style="italic grey62"),
         Text.assemble(("by ", "grey62"), studio_text()),
         Text(""),
@@ -83,7 +83,7 @@ def details(info, settings):
     space = info.get("disk")
     if space:
         _row(table, "Disk", Text.assemble(bar(1 - space["free"] / space["total"]), "  ",
-                                          f"{human_bytes(space['free'])} free", (" where usvg keeps its data", "grey62")))
+                                          f"{human_bytes(space['free'])} free", (" where UnlimitedSVG-UI keeps its data", "grey62")))
     gpu = info.get("gpu")
     if gpu:
         _row(table, "GPU", Text.assemble((gpu["name"], "bold"), (f" · driver {gpu['driver']}", "grey62"),
@@ -136,12 +136,12 @@ def details(info, settings):
 
     _section(table, "Settings")
     if settings.get("managed"):
-        engine = Text.assemble(("usvg starts and stops it", ""), (f"  {settings['engine_url']}", "grey62"))
+        engine = Text.assemble(("UnlimitedSVG-UI starts and stops it", ""), (f"  {settings['engine_url']}", "grey62"))
     elif settings.get("external"):
-        engine = Text.assemble(("⚠ started outside usvg; left running at exit, and the assistant cannot use the GPU",
+        engine = Text.assemble(("⚠ started outside UnlimitedSVG-UI; left running at exit, and the assistant cannot use the GPU",
                                 AMBER), (f"  {settings['engine_url']}", "grey62"))
     else:
-        engine = Text.assemble(("not running; start it with: usvg engine", AMBER), (f"  {settings['engine_url']}", "grey62"))
+        engine = Text.assemble(("not running; start it with: unlimitedsvg-ui engine", AMBER), (f"  {settings['engine_url']}", "grey62"))
     _row(table, "Model server", engine)
     _row(table, "Port", str(settings["port"]))
     if settings.get("managed"):
@@ -196,10 +196,10 @@ def plain(info, settings):
     """A few lines for a log file or a pipe, without the art."""
     gpu = info.get("gpu")
     model = info.get("model") or {}
-    lines = [f"usvg {__version__} by {STUDIO} - workspace at http://127.0.0.1:{settings['port']}",
+    lines = [f"UnlimitedSVG-UI {__version__} by {STUDIO} - workspace at http://127.0.0.1:{settings['port']}",
              f"GPU: {gpu['name']}, {gb(gpu['used'] or 0)} of {gb(gpu['total'] or 0)} used" if gpu else "GPU: none found",
              (f"Conversion model: {'installed' if model.get('present') else 'missing, run ./install.sh'}"
-              f"; model server: {'managed by usvg' if settings.get('managed') else settings['engine_url']}")]
+              f"; model server: {'managed by UnlimitedSVG-UI' if settings.get('managed') else settings['engine_url']}")]
     lines += [("ERROR: " if colour == RED else "WARNING: ") + text for colour, text in problems(info, settings)]
     return "\n".join(lines)
 

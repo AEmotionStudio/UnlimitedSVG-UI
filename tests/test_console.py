@@ -5,9 +5,9 @@ import time
 
 from rich.console import Console
 
-from usvg.console import banner, monitor
-from usvg.console.logo import MARK, MARK_SMALL, WORDMARK, colour_at, gradient
-from usvg.web.app import Hub
+from unlimitedsvg_ui.console import banner, monitor
+from unlimitedsvg_ui.console.logo import MARK, MARK_SMALL, WORDMARK, colour_at, gradient
+from unlimitedsvg_ui.web.app import Hub
 
 SETTINGS = {"port": 8765, "engine_url": "http://127.0.0.1:10000/v1", "managed": True, "log": "data/logs/engine.log"}
 
@@ -21,7 +21,7 @@ FULL = {
     "assistant": {"models": [{"name": "small:9b", "size": 5 * 2**30, "fits": True, "loaded": False},
                              {"name": "huge:26b", "size": 16 * 2**30, "fits": False, "loaded": False}],
                   "default": "small:9b", "problem": None},
-    "env": {"USVG_GPU_SHARE": "0.7"}, "ram_cap": True, "data": "/x/data",
+    "env": {"UNLIMITEDSVG_GPU_SHARE": "0.7"}, "ram_cap": True, "data": "/x/data",
 }
 BARE = {"os": None, "cpu": None, "memory": None, "disk": None, "gpu": None, "needed_mib": 9000,
         "model": {"present": False, "server": False}, "assistant": {"models": [], "problem": "Ollama is not answering"},
@@ -46,7 +46,7 @@ def test_banner_wide_shows_everything():
     banner.print_banner(out, FULL, SETTINGS)
     text = out.export_text()
     for needle in ("Æmotion Studio", "http://127.0.0.1:8765/mcp", "Test GPU", "room for the model", "Unlimited-SVG",
-                   "revision b639846", "small:9b", "1 too big for this card", "USVG_GPU_SHARE=0.7", "firefox"):
+                   "revision b639846", "small:9b", "1 too big for this card", "UNLIMITEDSVG_GPU_SHARE=0.7", "firefox"):
         assert needle in text, needle
     assert MARK[2].strip() in text
 
@@ -72,7 +72,7 @@ def test_banner_is_plain_text_without_a_terminal():
     banner.print_banner(out, FULL, SETTINGS)
     text = out.file.getvalue()
     assert "\x1b[" not in text and "▄" not in text
-    assert text.startswith("usvg ") and "Test GPU" in text
+    assert text.startswith("UnlimitedSVG-UI ") and "Test GPU" in text
 
 
 class FakeStore:
@@ -199,7 +199,7 @@ def test_failed_loads_stop_the_progress_row(tmp_path):
 def test_a_port_is_free_right_after_its_server_stops():
     import socket
 
-    from usvg.cli import _port_free
+    from unlimitedsvg_ui.cli import _port_free
     server = socket.socket()
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("127.0.0.1", 0))

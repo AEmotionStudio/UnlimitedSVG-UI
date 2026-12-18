@@ -1,4 +1,4 @@
-"""The usvg workspace: convert images, compare, pick between attempts, edit, export.
+"""The UnlimitedSVG-UI workspace: convert images, compare, pick between attempts, edit, export.
 
 Binds to 127.0.0.1 only (see cli.cmd_serve). Single user: one worker converts
 queued images in turn, because the model server takes one request at a time.
@@ -127,8 +127,8 @@ class Workspace:
         for meta in store.list():         # anything left mid-run by a previous process
             if meta["state"] in BUSY:
                 store.update(meta["id"], state="done" if meta["chosen"] is not None else "failed",
-                             message="usvg was stopped before this conversion finished.", redrawing=None, redraw_step=None, drawing=None)
-        threading.Thread(target=self._work, daemon=True, name="usvg-worker").start()
+                             message="UnlimitedSVG-UI was stopped before this conversion finished.", redrawing=None, redraw_step=None, drawing=None)
+        threading.Thread(target=self._work, daemon=True, name="unlimitedsvg-ui-worker").start()
 
     def lock(self, job_id):
         with self._locks_guard:
@@ -228,7 +228,7 @@ class Workspace:
         if len(prompt) > MAX_PROMPT:
             raise HTTPException(400, f"Keep the description under {MAX_PROMPT} characters.")
         if not self.card.can_convert():
-            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+            raise HTTPException(503, "The model server is not running. Start it with: unlimitedsvg-ui engine")
         status = self.draw_status()
         if not status["ready"]:
             raise HTTPException(503, status["problem"])
@@ -294,7 +294,7 @@ class Workspace:
         if not areas:
             raise HTTPException(400, "There is no area to redraw.")
         if not self.card.can_convert():
-            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+            raise HTTPException(503, "The model server is not running. Start it with: unlimitedsvg-ui engine")
         self.store.update(job_id, state="queued", message=None, redrawing=list(areas[0]), redraw_step=[1, len(areas)])
         self.tasks.put(("redraw", job_id, areas))
         self.announce(job_id)
@@ -432,7 +432,7 @@ class Workspace:
                 pass
             except Exception as error:
                 log.warning("could not prepare the other attempts: %s", error)
-        threading.Thread(target=run, daemon=True, name="usvg-attempts").start()
+        threading.Thread(target=run, daemon=True, name="unlimitedsvg-ui-attempts").start()
 
     def image_text(self, job_id):
         """The text read from the job's image, read once and kept with the job."""
@@ -564,7 +564,7 @@ class Workspace:
             stop = threading.Event()
             self.assisting = {"job": job_id, "stop": stop, "request": request}
         threading.Thread(target=self._assist, args=(job_id, request, model, list(selection), think, stop),
-                         daemon=True, name="usvg-assistant").start()
+                         daemon=True, name="unlimitedsvg-ui-assistant").start()
 
     def _assist(self, job_id, request, model, selection, think, stop):
         def tell(event):
@@ -596,7 +596,7 @@ class Workspace:
     def add_image(self, name, image):
         """Queue an image for conversion. Returns its record."""
         if not self.card.can_convert():
-            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+            raise HTTPException(503, "The model server is not running. Start it with: unlimitedsvg-ui engine")
         meta = self.store.create(name, image)
         self.tasks.put(("convert", meta["id"], None))
         for removed in self.store.prune(keep={meta["id"]}):
@@ -631,7 +631,7 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
         finally:
             space.card.shutdown()
 
-    app = FastAPI(title="usvg", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="UnlimitedSVG-UI", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.workspace = space
     app.state.mcp = mcp_server
     app.router.routes.extend(mcp_routes)        # /mcp: the same tools for any MCP client
@@ -695,7 +695,7 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
         if len(files) > MAX_FILES:
             raise HTTPException(413, f"Add at most {MAX_FILES} images at a time.")
         if not space.card.can_convert():
-            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+            raise HTTPException(503, "The model server is not running. Start it with: unlimitedsvg-ui engine")
         added, refused = [], []
         for file in files:
             data = await file.read(MAX_UPLOAD + 1)
@@ -767,7 +767,7 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
         if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 1.5:
             raise HTTPException(400, "Temperature must be between 0 and 1.5.")
         if not space.card.can_convert():
-            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+            raise HTTPException(503, "The model server is not running. Start it with: unlimitedsvg-ui engine")
         store.update(job_id, state="queued", message=None)
         space.tasks.put(("retry", job_id, float(temperature)))
         space.announce(job_id)
@@ -874,7 +874,7 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
                     number += 1
                 used.add(name.lower())
                 archive.writestr(f"{name}.svg", space.export_svg(meta["id"]))
-        return download(buffer.getvalue(), "application/zip", "usvg-export.zip")
+        return download(buffer.getvalue(), "application/zip", "unlimitedsvg-ui-export.zip")
 
     # ---- editing ----------------------------------------------------------
 

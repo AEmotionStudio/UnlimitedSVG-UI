@@ -1,10 +1,10 @@
 """Draw a picture from a description with the user's own ComfyUI, for text-to-SVG.
 
-usvg does not ship an image model. It sends a description to a ComfyUI the
+UnlimitedSVG-UI does not ship an image model. It sends a description to a ComfyUI the
 user runs (by default at 127.0.0.1:8188), with a text-to-image workflow the
 user chose: in ComfyUI, build or open one, put {{prompt}} in its prompt text,
 and save it with "Export (API)" as data/comfyui/text-to-image.json in this
-folder (or point USVG_COMFYUI_WORKFLOW at it). Optional placeholders:
+folder (or point UNLIMITEDSVG_COMFYUI_WORKFLOW at it). Optional placeholders:
 {{seed}}, {{width}} and {{height}}, each standing alone as a value.
 
 The picture that comes back is converted like any other image. Without
@@ -39,7 +39,7 @@ class ComfyError(RuntimeError):
 
 
 def workflow_path():
-    return Path(os.environ.get("USVG_COMFYUI_WORKFLOW") or data_dir() / "comfyui" / "text-to-image.json")
+    return Path(os.environ.get("UNLIMITEDSVG_COMFYUI_WORKFLOW") or data_dir() / "comfyui" / "text-to-image.json")
 
 
 def load_workflow(path=None):
@@ -83,7 +83,7 @@ def describe(prompt, flat=True):
 
 class ComfyUI:
     def __init__(self, url=None, timeout=10.0):
-        self.url = (url or os.environ.get("USVG_COMFYUI_URL") or DEFAULT_URL).rstrip("/")
+        self.url = (url or os.environ.get("UNLIMITEDSVG_COMFYUI_URL") or DEFAULT_URL).rstrip("/")
         self.timeout = timeout
 
     def _get(self, path, **params):

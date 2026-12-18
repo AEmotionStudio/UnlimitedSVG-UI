@@ -1,7 +1,7 @@
-"""The terminal while usvg runs: a timestamped log of what happens, and a live panel at the bottom.
+"""The terminal while UnlimitedSVG-UI runs: a timestamped log of what happens, and a live panel at the bottom.
 
 TerminalMonitor listens to the workspace's Hub exactly as an open page does, so
-nothing in the conversion or assistant code knows about it. While usvg loads
+nothing in the conversion or assistant code knows about it. While UnlimitedSVG-UI loads
 the model server it also reads the server's log, to show how far along it is
 and, if it fails, why.
 """
@@ -160,15 +160,15 @@ class TerminalMonitor:
             self._live = Live(get_renderable=self.footer, console=self.console, refresh_per_second=4,
                               transient=True, redirect_stdout=True, redirect_stderr=True)
             self._live.start()
-        for target, name in ((self._events, "usvg-terminal-events"), (self._poll, "usvg-terminal-poll")):
+        for target, name in ((self._events, "unlimitedsvg-ui-terminal-events"), (self._poll, "unlimitedsvg-ui-terminal-poll")):
             thread = threading.Thread(target=target, daemon=True, name=name)
             thread.start()
             self._threads.append(thread)
         if self.card["holder"] == "conversion" and not self.card["managed"]:
             self.log("●", BLUE, "Using the model server that is already running.")
         elif not self.card["managed"]:
-            self.log("⚠", AMBER, "No model server is running, and usvg was not asked to start one. "
-                                 "Start it with: usvg engine")
+            self.log("⚠", AMBER, "No model server is running, and UnlimitedSVG-UI was not asked to start one. "
+                                 "Start it with: unlimitedsvg-ui engine")
 
     def stop(self):
         """Stop the live panel and say what happened in this session."""
@@ -188,7 +188,7 @@ class TerminalMonitor:
             (f"{asked} assistant request{'s' if asked != 1 else ''}", "grey62"), ("  ·  ", "grey50"),
             (f"up {duration(time.monotonic() - self.started)}", "grey62"))
         self._print(summary)
-        self._print(Text.assemble(("  ", ""), gradient(["usvg"]), (" stopped. ", "bold"),
+        self._print(Text.assemble(("  ", ""), gradient(["UnlimitedSVG-UI"]), (" stopped. ", "bold"),
                                   ("Thanks for using it.", "grey62")))
 
     # ---- output -------------------------------------------------------------

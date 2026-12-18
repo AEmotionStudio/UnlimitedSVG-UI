@@ -78,7 +78,7 @@ function render() {
     : models && !models.models.length ? "Ollama has no models. Install one with: ollama pull <model>"
     : busyElsewhere ? "The assistant is working on another conversion."
     : meta && isBusy(meta) ? "The assistant can start when this conversion has finished."
-    : card && card.holder === "conversion" && !card.managed ? "The conversion model has the graphics card and was started outside usvg, so the assistant cannot load. Start usvg with ./start.sh to let them take turns."
+    : card && card.holder === "conversion" && !card.managed ? "The conversion model has the graphics card and was started outside UnlimitedSVG-UI, so the assistant cannot load. Start UnlimitedSVG-UI with ./start.sh to let them take turns."
     : card && card.holder === "conversion" ? "The conversion model will be unloaded while the assistant works. Loading it again for the next conversion takes about a minute."
     : state.uids.length ? `"This" and "these" mean the ${state.uids.length === 1 ? "element" : `${state.uids.length} elements`} you have selected.`
     : "";

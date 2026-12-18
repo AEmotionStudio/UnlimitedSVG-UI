@@ -1,10 +1,10 @@
-# usvg
+# UnlimitedSVG-UI
 
 Turns screenshots, slides, flat logos and icons into SVG you can edit, using
 Baidu's [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) model on
 your own GPU. Nothing leaves the machine.
 
-![The usvg workspace converting two images with the image and the SVG side by side, a layer recoloured by hand, then the assistant making a title bigger, hiding a footer and darkening a panel](docs/demo.gif)
+![The UnlimitedSVG-UI workspace converting two images with the image and the SVG side by side, a layer recoloured by hand, then the assistant making a title bigger, hiding a footer and darkening a panel](docs/demo.gif)
 
 Two real conversions on an RTX 4070, a quick edit by hand, then two requests to the assistant (a local Ollama model). Nothing is sped up; pauses where the screen does not change are cut to 2.5 seconds, which is mostly the wait while the card is handed from the conversion model to the assistant.
 
@@ -26,8 +26,8 @@ The background and the reasons are in
 ## Set up
 
 ```sh
-git clone https://github.com/AEmotionStudio/usvg
-cd usvg
+git clone https://github.com/AEmotionStudio/UnlimitedSVG-UI
+cd UnlimitedSVG-UI
 ./install.sh
 ./start.sh
 ```
@@ -37,7 +37,7 @@ something is missing. Then it lists what it will download and asks before
 starting (`./install.sh --yes` skips the question). Running it again is safe:
 finished steps are skipped and an interrupted download resumes.
 
-To update, run `git pull`, then `./install.sh` again. To remove usvg, delete
+To update, run `git pull`, then `./install.sh` again. To remove UnlimitedSVG-UI, delete
 the folder.
 
 ### What you need
@@ -53,7 +53,7 @@ the folder.
 The model server takes what graphics memory is free when it starts, less
 600 MB for itself and the rest of the desktop, up to 80% of the card. A
 browser or video player holding a gigabyte or two is fine; with less than
-about 9.3 GB free, `usvg engine` says what to close. Set `USVG_GPU_SHARE`
+about 9.3 GB free, `unlimitedsvg-ui engine` says what to close. Set `UNLIMITEDSVG_GPU_SHARE`
 (for example `0.75`) to choose the share yourself.
 
 You do not need to install Python or uv. `install.sh` downloads uv if you do
@@ -62,17 +62,17 @@ has.
 
 ### Everything stays in this folder
 
-Like ComfyUI, usvg keeps all its files in the folder you cloned. Delete the
+Like ComfyUI, UnlimitedSVG-UI keeps all its files in the folder you cloned. Delete the
 folder and it is gone.
 
 | Folder | Holds |
 | --- | --- |
 | `.uv/` | uv, if it was not already installed; its Python 3.12 and download cache |
-| `.venv/` | usvg |
+| `.venv/` | UnlimitedSVG-UI |
 | `.venv-vllm/` | The model server: vLLM, PyTorch, CUDA libraries |
 | `third_party/unlimited-svg/model/` | The model's weights |
 | `data/` | Conversion history, the model server's log and its compiled kernels |
-| `data/tmp/` | Temporary files, cleared each time usvg or the model server starts |
+| `data/tmp/` | Temporary files, cleared each time UnlimitedSVG-UI or the model server starts |
 
 Nothing goes to the system's `/tmp`. The one exception is a folder path so
 long that the model server's sockets would not fit in `data/tmp` (over about 70
@@ -87,17 +87,17 @@ runs without the cap and says so.
 
 ### Other computers
 
-`usvg convert`, `batch` and `serve` themselves need only Python, so they also
+`unlimitedsvg-ui convert`, `batch` and `serve` themselves need only Python, so they also
 run on a computer without the GPU, Windows and macOS included, using the model
 server on the Linux machine that has it. Install them there with
-[uv](https://docs.astral.sh/uv/) (`uv sync`) and run them with `uv run usvg`.
+[uv](https://docs.astral.sh/uv/) (`uv sync`) and run them with `uv run unlimitedsvg-ui`.
 
 The model server only accepts connections from its own machine, so reach it
 through an SSH tunnel:
 
 ```sh
 ssh -N -L 10000:127.0.0.1:10000 you@gpu-machine     # leave this running
-uv run usvg convert logo.png                         # uses http://127.0.0.1:10000/v1
+uv run unlimitedsvg-ui convert logo.png                         # uses http://127.0.0.1:10000/v1
 ```
 
 `./start.sh` and `--manage-engine` need the model server on the same machine.
@@ -133,25 +133,25 @@ To run the parts yourself, start the model server in one terminal. It is ready
 after about a minute and stays up until you stop it with Ctrl+C.
 
 ```sh
-.venv/bin/usvg engine
+.venv/bin/unlimitedsvg-ui engine
 ```
 
 Then convert from another terminal:
 
 ```sh
-.venv/bin/usvg convert logo.png                    # writes logo.svg beside it
-.venv/bin/usvg convert logo.png -o out.svg --png 2048 --diff
-.venv/bin/usvg batch screenshots/ -o svg/ -r       # a folder; writes usvg-report.json
-.venv/bin/usvg check logo.png logo.svg             # compare any SVG with its image; no model needed
-.venv/bin/usvg export logo.svg -f pdf              # also eps, png, themed-svg, tokens-css, tokens-json,
+.venv/bin/unlimitedsvg-ui convert logo.png                    # writes logo.svg beside it
+.venv/bin/unlimitedsvg-ui convert logo.png -o out.svg --png 2048 --diff
+.venv/bin/unlimitedsvg-ui batch screenshots/ -o svg/ -r       # a folder; writes unlimitedsvg-ui-report.json
+.venv/bin/unlimitedsvg-ui check logo.png logo.svg             # compare any SVG with its image; no model needed
+.venv/bin/unlimitedsvg-ui export logo.svg -f pdf              # also eps, png, themed-svg, tokens-css, tokens-json,
                                                    # react-tsx, react-jsx, animated-svg
-.venv/bin/usvg icons icons/ -o out/ --react tsx    # square 24-unit icons in currentColor, from images or SVGs
-.venv/bin/usvg serve                               # web page at http://127.0.0.1:8765
+.venv/bin/unlimitedsvg-ui icons icons/ -o out/ --react tsx    # square 24-unit icons in currentColor, from images or SVGs
+.venv/bin/unlimitedsvg-ui serve                               # web page at http://127.0.0.1:8765
 ```
 
 ### Workspace
 
-`usvg serve` runs the workspace at http://127.0.0.1:8765; `./start.sh` also
+`unlimitedsvg-ui serve` runs the workspace at http://127.0.0.1:8765; `./start.sh` also
 opens it in your browser.
 
 **Convert.** Drop, choose or paste one or more images. They convert in turn;
@@ -218,7 +218,7 @@ look at the result, and undo it if it is not.
 
 **Draw from a description.** With [ComfyUI](https://www.comfy.org) running on
 this computer, the box at the top of the list on the left draws a picture
-from a description and converts it, so an SVG can start from words. usvg does
+from a description and converts it, so an SVG can start from words. UnlimitedSVG-UI does
 not ship an image model; it uses the text-to-image workflow you set up in
 ComfyUI, with whatever model that uses:
 
@@ -232,11 +232,11 @@ ComfyUI, with whatever model that uses:
 Until that file exists the box is not shown; while ComfyUI is not running it
 says so. "Flat style" asks for a flat illustration with few colours on a plain
 background, which converts to clean shapes; turn it off to send your words as
-they are. ComfyUI takes the graphics card while it draws: usvg unloads the
+they are. ComfyUI takes the graphics card while it draws: UnlimitedSVG-UI unloads the
 conversion model and the assistant's model first, and afterwards asks
 ComfyUI to free its memory so the conversion model can load again. Set
-`USVG_COMFYUI_URL` if ComfyUI is not at http://127.0.0.1:8188, and
-`USVG_COMFYUI_WORKFLOW` to use a workflow file kept elsewhere. MCP clients
+`UNLIMITEDSVG_COMFYUI_URL` if ComfyUI is not at http://127.0.0.1:8188, and
+`UNLIMITEDSVG_COMFYUI_WORKFLOW` to use a workflow file kept elsewhere. MCP clients
 get `draw_image`.
 
 **Choose an attempt.** When the first attempt is poor the tool tries again at a
@@ -354,7 +354,7 @@ card, white text on a lime block stays white while the block gets lighter, so
 check a themed SVG before you use it.
 
 Conversions are stored in `data/history`, up to 100, oldest removed first.
-"Clear history" in the page deletes them. Set `USVG_HOME` to keep `data/`
+"Clear history" in the page deletes them. Set `UNLIMITEDSVG_HOME` to keep `data/`
 somewhere else.
 
 ### Assistant and MCP
@@ -385,7 +385,7 @@ could try to steer it; the most it can do is make edits you can undo.
 
 **Sharing the GPU.** The conversion model uses about 10 GB of a 12 GB card, so
 it and the assistant's model take turns. When started with `./start.sh` (or
-`usvg serve --manage-engine`), the workspace does this itself:
+`unlimitedsvg-ui serve --manage-engine`), the workspace does this itself:
 
 | You do | The workspace does |
 | --- | --- |
@@ -394,7 +394,7 @@ it and the assistant's model take turns. When started with `./start.sh` (or
 | Stop the workspace | Stops the conversion model and unloads the assistant's model, so the card is free for the next start |
 
 The top bar shows which one is loaded. The workspace only stops a model server
-it started. If you started one yourself with `usvg engine`, it leaves it alone
+it started. If you started one yourself with `unlimitedsvg-ui engine`, it leaves it alone
 and the assistant tells you so. Other programs on the GPU are never touched.
 If one of them leaves too little memory for the conversion model, the page
 names what is using the card. For a model Ollama loaded for something else,
@@ -404,7 +404,7 @@ it also gives the `ollama stop` command that frees it.
 MCP client at `http://127.0.0.1:8765/mcp`. For Claude Code:
 
 ```sh
-claude mcp add --transport http usvg http://127.0.0.1:8765/mcp
+claude mcp add --transport http unlimitedsvg-ui http://127.0.0.1:8765/mcp
 ```
 
 A client can convert an image file, list documents, read a document's
@@ -470,7 +470,7 @@ one-colour icon's colour instead of `currentColor`.
 
 The tool reports a similarity score and warns when areas differ from the
 image. It also reads the image's text with an OCR model (RapidOCR, on the
-CPU, installed with usvg) and compares it with the SVG's text. A number with the right shape but the wrong digits passes the picture
+CPU, installed with UnlimitedSVG-UI) and compares it with the SVG's text. A number with the right shape but the wrong digits passes the picture
 check, so this is what catches "2,447" written as "2-47". Each place where the
 two disagree is listed under the canvas and outlined in amber, and printed as
 a TEXT line by `convert`, `batch` and `check`:
@@ -492,7 +492,7 @@ image's wording everywhere" never deletes text, since the OCR can miss small
 text that is really there.
 
 On the command line the text check adds a second or two per image; skip it
-with `--no-text-check`. `usvg check IMAGE SVG` compares any SVG with its
+with `--no-text-check`. `unlimitedsvg-ui check IMAGE SVG` compares any SVG with its
 image, picture and text, and exits with 1 when something differs, for use in
 scripts.
 
@@ -538,7 +538,7 @@ stays in the folder too; its download cache already does (`pyproject.toml`).
 ```sh
 uv run pytest                        # unit tests, no GPU needed
 python3 tests/mock_engine.py         # stand-in model server on port 10001
-uv run usvg --engine-url http://127.0.0.1:10001/v1 convert image.png
+uv run unlimitedsvg-ui --engine-url http://127.0.0.1:10001/v1 convert image.png
 ```
 
 To try the assistant, text-to-SVG and the GPU hand-over without a GPU, use the
@@ -547,10 +547,10 @@ stand-ins for the models:
 ```sh
 python3 tests/mock_ollama.py --script replies.json     # stand-in Ollama on port 11435
 python3 tests/mock_comfyui.py --delay 1                # stand-in ComfyUI on port 8189; draws the flowchart
-USVG_OLLAMA_URL=http://127.0.0.1:11435 USVG_ENGINE_NEEDED_MIB=0 \
-USVG_COMFYUI_URL=http://127.0.0.1:8189 \
-USVG_ENGINE_COMMAND="python3 tests/mock_engine.py" \
-  uv run usvg --engine-url http://127.0.0.1:10001/v1 serve --manage-engine
+UNLIMITEDSVG_OLLAMA_URL=http://127.0.0.1:11435 UNLIMITEDSVG_ENGINE_NEEDED_MIB=0 \
+UNLIMITEDSVG_COMFYUI_URL=http://127.0.0.1:8189 \
+UNLIMITEDSVG_ENGINE_COMMAND="python3 tests/mock_engine.py" \
+  uv run unlimitedsvg-ui --engine-url http://127.0.0.1:10001/v1 serve --manage-engine
 ```
 
 The stand-in ComfyUI accepts any workflow, so for Draw from a description a
@@ -564,7 +564,7 @@ To record the demo animation again (needs Chromium; `--ask` needs Ollama and
 a workspace that manages the conversion model, so the two can take turns):
 
 ```sh
-USVG_HOME=$(mktemp -d) uv run usvg serve --manage-engine     # an empty history for the picture
+UNLIMITEDSVG_HOME=$(mktemp -d) uv run unlimitedsvg-ui serve --manage-engine     # an empty history for the picture
 uv run python scripts/record_demo.py IMAGE [IMAGE ...] --tour --ask "REQUEST" --max-pause 2.5 --out docs/demo.gif
 ```
 
@@ -572,7 +572,7 @@ The benchmark that decided the scope is in [bench/](bench/).
 
 ## Licence
 
-usvg is released under the [MIT licence](LICENSE).
+UnlimitedSVG-UI is released under the [MIT licence](LICENSE).
 
 It runs Baidu's [Unlimited-SVG](https://github.com/baidu/Unlimited-SVG) model,
 which is also MIT licensed (Copyright (c) 2026 Baidu) and is downloaded

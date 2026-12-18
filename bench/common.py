@@ -1,6 +1,6 @@
 """Helpers shared by the benchmark scripts.
 
-The image preparation, loop detection and repair code lives in src/usvg and is
+The image preparation, loop detection and repair code lives in src/unlimitedsvg_ui and is
 imported from there, so the benchmark measures what the tool ships. Those
 modules need only the standard library and Pillow, so this file imports
 cleanly in every environment (model and scoring).
@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from usvg.loops import drifting_numbers, looping, tail_period, trim_loop  # noqa: E402,F401
-from usvg.prepare import MODEL_SIZE, PAD_GRAY, PROMPT, flatten_alpha, prepare  # noqa: E402,F401
-from usvg.repair import SVG_HEADER, extract_svg, repair_svg  # noqa: E402,F401
+from unlimitedsvg_ui.loops import drifting_numbers, looping, tail_period, trim_loop  # noqa: E402,F401
+from unlimitedsvg_ui.prepare import MODEL_SIZE, PAD_GRAY, PROMPT, flatten_alpha, prepare  # noqa: E402,F401
+from unlimitedsvg_ui.repair import SVG_HEADER, extract_svg, repair_svg  # noqa: E402,F401
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 

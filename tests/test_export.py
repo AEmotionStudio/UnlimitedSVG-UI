@@ -6,9 +6,9 @@ import re
 import pytest
 from PIL import Image
 
-from usvg import export, geometry, palette
-from usvg.ops import Document
-from usvg.score import render
+from unlimitedsvg_ui import export, geometry, palette
+from unlimitedsvg_ui.ops import Document
+from unlimitedsvg_ui.score import render
 from test_workspace import FIXTURES, ScriptedEngine, _client, _upload, _wait
 
 FLOWCHART = (FIXTURES / "flowchart.svg").read_text()
@@ -89,7 +89,7 @@ def test_the_themed_svg_draws_each_colour_from_a_variable():
     svg = export.export(FLOWCHART, "themed-svg").decode()
     assert "@media (prefers-color-scheme:dark)" in svg
     assert not re.search(r' (fill|stroke)="#', svg)                        # every plain colour moved to a variable
-    scope = re.search(r'class="(usvg-[0-9a-f]{8})"', svg).group(1)
+    scope = re.search(r'class="(unlimitedsvg-ui-[0-9a-f]{8})"', svg).group(1)
     assert f".{scope}{{" in svg and "fill:var(--grey-1,#ffffff)" in svg
 
 
@@ -98,8 +98,8 @@ def test_the_themed_svg_draws_each_colour_from_a_variable():
 def test_animation_brings_each_layer_in_and_respects_reduced_motion():
     svg = export.export(FLOWCHART, "animated-svg", animation="draw").decode()
     layers = len([child for child in Document(FLOWCHART).root if child.tag.endswith("}g")])
-    assert svg.count('class="usvg-in"') == layers and "prefers-reduced-motion:reduce" in svg
-    assert 'pathLength="1"' in svg and "usvg-draw" in svg
+    assert svg.count('class="unlimitedsvg-ui-in"') == layers and "prefers-reduced-motion:reduce" in svg
+    assert 'pathLength="1"' in svg and "unlimitedsvg-ui-draw" in svg
     assert "pathLength" not in export.export(FLOWCHART, "animated-svg", animation="fade").decode()
     with pytest.raises(export.ExportError):
         export.export(FLOWCHART, "animated-svg", animation="spin")
@@ -140,7 +140,7 @@ def test_the_workspace_exports_every_format(tmp_path):
 
 
 def test_the_command_line_exports_and_makes_icons(tmp_path, capsys):
-    from usvg import cli
+    from unlimitedsvg_ui import cli
     source = tmp_path / "flow.svg"
     source.write_text(FLOWCHART)
     assert cli.main(["export", str(source), "--format", "pdf"]) == 0
@@ -158,9 +158,9 @@ def test_the_command_line_exports_and_makes_icons(tmp_path, capsys):
 
 def test_mcp_clients_can_save_in_any_format(tmp_path):
     from fastapi.testclient import TestClient
-    from usvg import tools
-    from usvg.store import Store
-    from usvg.web import app as web
+    from unlimitedsvg_ui import tools
+    from unlimitedsvg_ui.store import Store
+    from unlimitedsvg_ui.web import app as web
     application = web.create_app("http://engine.invalid/v1", store=Store(tmp_path / "history"),
                                  make_engine=lambda: ScriptedEngine(FLOWCHART))
     client = TestClient(application)

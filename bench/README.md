@@ -52,7 +52,7 @@ uv pip install --python .venv-svg-hf/bin/python torch==2.6.0 torchvision==0.21.0
 vLLM's FlashInfer sampler compiles a kernel on first start, and that build
 fails when the path contains a space. `scripts/serve_vllm.sh` turns that
 sampler off (`VLLM_USE_FLASHINFER_SAMPLER=0`), so the environment can live
-inside the project folder whatever its path. Set `USVG_VLLM_VENV` to use an
+inside the project folder whatever its path. Set `UNLIMITEDSVG_VLLM_VENV` to use an
 environment elsewhere.
 
 ## Runs
@@ -68,13 +68,13 @@ CAP="systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0"
 HF_HUB_OFFLINE=1 $CAP .venv-svg-hf/bin/python bench/run_hf.py --out bench/out/hf
 
 # vLLM path: start the server in one terminal (ready after about a minute).
-scripts/serve_vllm.sh        # the same thing as `usvg engine`
+scripts/serve_vllm.sh        # the same thing as `unlimitedsvg-ui engine`
 # ...and run the images through it from another
 .venv-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
 ```
 
 The server takes what is free when it starts, less 600 MB, up to 80% of the
-GPU. Set `USVG_GPU_SHARE` to fix the share instead; the model itself needs about
+GPU. Set `UNLIMITEDSVG_GPU_SHARE` to fix the share instead; the model itself needs about
 6.8 GB plus the token cache, about 8.7 GB in all for a full 32768-token answer.
 
 `run_hf.py` does not load the model the way Baidu's `infer_hf.py` does. That
@@ -117,7 +117,7 @@ The report then shows the pass criteria.
 ## Assistant probe
 
 `bench/agent_probe.py` runs 20 fixed requests through the real assistant loop
-(`usvg.agent`) against local Ollama models and checks each outcome with code:
+(`unlimitedsvg_ui.agent`) against local Ollama models and checks each outcome with code:
 where an element ended up, what colour a point of the render is, what the text
 says. It needs the GPU free of the conversion model, or `--cpu` (minutes per
 request).

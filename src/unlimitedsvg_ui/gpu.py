@@ -9,7 +9,7 @@ the card, and hands it over when asked:
   - before the assistant works, it stops the conversion model.
 
 It only ever stops what it started itself. With a conversion model started by
-hand (`usvg engine` in another terminal) it leaves that alone and says so.
+hand (`unlimitedsvg-ui engine` in another terminal) it leaves that alone and says so.
 Other programs on the card are never touched; if they leave too little room,
 the message names them.
 """
@@ -119,7 +119,7 @@ class Card:
     def __init__(self, healthy, launch=None, unload=lambda name: None, on_change=lambda: None,
                  free=free_mib, who=users, needed=NEEDED_MIB, poll=0.5):
         """healthy(): is the conversion model answering. launch(): start it, returning something with
-        poll() and stop(); None means usvg does not manage it. unload(name): drop an Ollama model."""
+        poll() and stop(); None means UnlimitedSVG-UI does not manage it. unload(name): drop an Ollama model."""
         self.healthy, self.launch, self.unload, self.on_change = healthy, launch, unload, on_change
         self.free, self.who, self.needed, self.poll = free, who, needed, poll
         self.loaded = lambda: []          # names of the models Ollama has in memory, for the message below
@@ -167,8 +167,8 @@ class Card:
             try:
                 if self.healthy():
                     if self._engine is None:
-                        raise CardError("The conversion model was started outside usvg, so usvg will not unload it. "
-                                        "Stop it yourself, or start usvg with ./start.sh, then ask again.")
+                        raise CardError("The conversion model was started outside UnlimitedSVG-UI, so UnlimitedSVG-UI will not unload it. "
+                                        "Stop it yourself, or start UnlimitedSVG-UI with ./start.sh, then ask again.")
                     self._say("Unloading the conversion model to make room for the assistant.", report)
                     self._stop_engine()
                 if self._model and self._model != model:
@@ -183,7 +183,7 @@ class Card:
         if self.healthy():
             return
         if not self.managed:
-            raise CardError("The model server is not running. Start it with: usvg engine")
+            raise CardError("The model server is not running. Start it with: unlimitedsvg-ui engine")
         if self._engine is not None and self._engine.poll() is not None:
             self._engine = None
         if self._engine is None:
@@ -232,7 +232,7 @@ class Card:
             try:
                 if self.healthy():
                     if self._engine is None:     # not ours to stop: ComfyUI offloads what does not fit, slowly
-                        self._say("The conversion model was started outside usvg and stays loaded, so ComfyUI "
+                        self._say("The conversion model was started outside UnlimitedSVG-UI and stays loaded, so ComfyUI "
                                   "has less room and may be slow.", report)
                     else:
                         self._say("Unloading the conversion model to make room for ComfyUI.", report)
@@ -259,7 +259,7 @@ class Card:
             time.sleep(self.poll)
 
     def warm(self):
-        """Load the conversion model in the background at start-up, if usvg manages it."""
+        """Load the conversion model in the background at start-up, if UnlimitedSVG-UI manages it."""
         if not self.managed:
             return
 
@@ -270,7 +270,7 @@ class Card:
             except CardError:
                 pass
             self.on_change()
-        threading.Thread(target=load, daemon=True, name="usvg-engine-start").start()
+        threading.Thread(target=load, daemon=True, name="unlimitedsvg-ui-engine-start").start()
 
     def shutdown(self):
         """Stop the conversion model if this object started it, and unload the assistant's model."""

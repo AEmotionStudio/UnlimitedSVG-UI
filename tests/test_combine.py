@@ -9,7 +9,7 @@ import pytest
 import resvg_py
 from PIL import Image
 
-from usvg import ops, tools
+from unlimitedsvg_ui import ops, tools
 
 from test_tools import session  # noqa: F401  (a fixture)
 

@@ -1,9 +1,19 @@
 # Changelog
 
-What changed in usvg, newest first. The version is still 0.1.0; nothing has
+What changed in UnlimitedSVG-UI, newest first. The version is still 0.1.0; nothing has
 been released, so entries are grouped by the day the work was pushed.
 
 ## 2026-12-18
+
+### Changed
+
+- **usvg is now UnlimitedSVG-UI.** The old name belongs to a well-known SVG
+  tool. The command is `unlimitedsvg-ui`, the Python package
+  `unlimitedsvg_ui`, and settings start with `UNLIMITEDSVG_` instead of
+  `USVG_`; the old names no longer work. Batch reports are now
+  `unlimitedsvg-ui-report.json`. After updating, run `./install.sh` once: it
+  does not download the model or its server again, and history in `data/` is
+  kept. Entries below use the old name.
 
 ### Fixed
 

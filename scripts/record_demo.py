@@ -1,8 +1,8 @@
 """Record the web page converting images, as an animated GIF for the README.
 
-Needs `usvg serve` running (and the model server behind it) and Chromium on
+Needs `unlimitedsvg-ui serve` running (and the model server behind it) and Chromium on
 PATH. For a clean history in the picture, start the page with an empty store:
-USVG_HOME=$(mktemp -d) usvg serve. Drives the real page in a headless browser, so what the GIF shows is
+UNLIMITEDSVG_HOME=$(mktemp -d) unlimitedsvg-ui serve. Drives the real page in a headless browser, so what the GIF shows is
 what the page does.
 
     uv run python scripts/record_demo.py bench/images/diagrams/seed_flowchart.png \\

@@ -1,7 +1,7 @@
 """A stand-in for Ollama, for trying the assistant without a model.
 
     python tests/mock_ollama.py --port 11435 --script replies.json --delay 0.4
-    USVG_OLLAMA_URL=http://127.0.0.1:11435 usvg serve
+    UNLIMITEDSVG_OLLAMA_URL=http://127.0.0.1:11435 unlimitedsvg-ui serve
 
 The script maps a word to the replies given when a request contains it:
 

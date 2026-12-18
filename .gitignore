@@ -10,7 +10,7 @@ third_party/unlimited-svg/repo/
 third_party/unlimited-svg/model/
 *.safetensors
 
-# uv, its Python and cache, and usvg's history, logs and caches (see install.sh)
+# uv, its Python and cache, and UnlimitedSVG-UI's history, logs and caches (see install.sh)
 .uv/
 data/
 

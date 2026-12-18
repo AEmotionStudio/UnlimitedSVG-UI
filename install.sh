@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Set up usvg in this folder. Everything it installs stays here: delete the folder to remove usvg.
+# Set up UnlimitedSVG-UI in this folder. Everything it installs stays here: delete the folder to remove UnlimitedSVG-UI.
 #
 #   ./install.sh          check this computer, say what will be downloaded, ask, then install
 #   ./install.sh --yes    the same without asking
@@ -7,10 +7,10 @@
 # Safe to run again: finished steps are skipped, and an interrupted download picks up where it stopped.
 #
 #   .uv/             uv itself (if it is not installed already), its Python 3.12 and its download cache
-#   .venv/           usvg
+#   .venv/           UnlimitedSVG-UI
 #   .venv-vllm/      vLLM, the server that runs the conversion model
 #   third_party/unlimited-svg/model/   the model's weights, from Hugging Face
-#   data/            conversion history, logs and caches, made when usvg runs
+#   data/            conversion history, logs and caches, made when UnlimitedSVG-UI runs
 
 set -euo pipefail
 
@@ -47,11 +47,11 @@ bold "Checking this computer"
 
 case "$(uname -s)" in
   Linux) ;;
-  Darwin) fail "usvg's model server needs an NVIDIA GPU on Linux, so it cannot run on a Mac.
+  Darwin) fail "UnlimitedSVG-UI's model server needs an NVIDIA GPU on Linux, so it cannot run on a Mac.
 The workspace can still use a model server on another computer: see 'Other computers' in README.md." ;;
-  *) fail "usvg's model server needs Linux. On Windows, run this inside WSL2 (Ubuntu works)." ;;
+  *) fail "UnlimitedSVG-UI's model server needs Linux. On Windows, run this inside WSL2 (Ubuntu works)." ;;
 esac
-[[ "$(uname -m)" == x86_64 ]] || fail "usvg's model server needs an x86-64 processor; this one is $(uname -m)."
+[[ "$(uname -m)" == x86_64 ]] || fail "UnlimitedSVG-UI's model server needs an x86-64 processor; this one is $(uname -m)."
 ok "Linux on x86-64$(grep -qi microsoft /proc/version 2>/dev/null && echo ' (WSL2)')"
 
 command -v nvidia-smi >/dev/null || fail "No NVIDIA driver found (nvidia-smi is missing). Install your distribution's NVIDIA driver, then run this again."
@@ -81,7 +81,7 @@ elif command -v uv >/dev/null; then UV="$(command -v uv)"
 else UV=""; steps+=("uv, put in .uv/bin (about 20 MB)")
 fi
 
-[[ -x "$ROOT/.venv/bin/usvg" ]] || { steps+=("usvg itself, in .venv (about 0.8 GB)"); need_gb=$((need_gb + 1)); }
+[[ -x "$ROOT/.venv/bin/unlimitedsvg-ui" ]] || { steps+=("UnlimitedSVG-UI itself, in .venv (about 0.8 GB)"); need_gb=$((need_gb + 1)); }
 
 vllm_stamp="$VLLM_VENV/.usvg-installed"
 if [[ ! -f "$vllm_stamp" || "$(cat "$vllm_stamp")" != "${VLLM_PINS[*]}" ]]; then
@@ -133,9 +133,9 @@ if [[ -z "$UV" ]]; then
 fi
 ok "uv $("$UV" --version | awk '{print $2}')"
 
-bold "Installing usvg"
+bold "Installing UnlimitedSVG-UI"
 "$UV" sync --locked --python 3.12
-ok "usvg in .venv"
+ok "UnlimitedSVG-UI in .venv"
 
 bold "Installing the model server"
 if [[ -f "$vllm_stamp" && "$(cat "$vllm_stamp")" == "${VLLM_PINS[*]}" ]]; then
@@ -164,7 +164,7 @@ fi
 
 # ---------------------------------------------------------------------------
 echo
-bold "usvg is installed."
+bold "UnlimitedSVG-UI is installed."
 echo "Start it with ./start.sh. The first start takes a few minutes while the model server prepares its kernels."
 if ! command -v ollama >/dev/null; then
   echo

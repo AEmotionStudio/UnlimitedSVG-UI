@@ -1,7 +1,7 @@
 """What the terminal says about this computer and what is installed.
 
 Every function returns None (or an empty value) when it cannot find out,
-so a missing tool or an odd system never stops usvg from starting.
+so a missing tool or an odd system never stops UnlimitedSVG-UI from starting.
 """
 
 import os
@@ -15,10 +15,10 @@ from ..gpu import NEEDED_MIB, gpu_info, users
 from ..paths import ROOT, data_dir
 
 MODEL_DIR = ROOT / "third_party" / "unlimited-svg" / "model"
-VLLM_VENV = Path(os.environ.get("USVG_VLLM_VENV", ROOT / ".venv-vllm"))
+VLLM_VENV = Path(os.environ.get("UNLIMITEDSVG_VLLM_VENV", ROOT / ".venv-vllm"))
 # Settings read from the environment, shown when set.
-ENV_SETTINGS = ("USVG_HOME", "USVG_ENGINE_URL", "USVG_OLLAMA_URL", "USVG_GPU_SHARE", "USVG_ENGINE_COMMAND",
-                "USVG_ENGINE_NEEDED_MIB", "USVG_VLLM_VENV", "USVG_COMFYUI_URL", "USVG_COMFYUI_WORKFLOW",
+ENV_SETTINGS = ("UNLIMITEDSVG_HOME", "UNLIMITEDSVG_ENGINE_URL", "UNLIMITEDSVG_OLLAMA_URL", "UNLIMITEDSVG_GPU_SHARE", "UNLIMITEDSVG_ENGINE_COMMAND",
+                "UNLIMITEDSVG_ENGINE_NEEDED_MIB", "UNLIMITEDSVG_VLLM_VENV", "UNLIMITEDSVG_COMFYUI_URL", "UNLIMITEDSVG_COMFYUI_WORKFLOW",
                 "CUDA_VISIBLE_DEVICES")
 
 
@@ -150,7 +150,7 @@ def collect(ollama=None):
     card = gpu()
     return {
         "os": os_name(), "cpu": cpu(), "memory": memory(), "disk": disk(), "gpu": card,
-        "needed_mib": int(os.environ.get("USVG_ENGINE_NEEDED_MIB", NEEDED_MIB)),
+        "needed_mib": int(os.environ.get("UNLIMITEDSVG_ENGINE_NEEDED_MIB", NEEDED_MIB)),
         "model": conversion_model(),
         "assistant": assistant_models(ollama or agent.Ollama(), card["total"] if card else None),
         "env": environment(), "ram_cap": ram_cap(), "data": str(data_dir()),

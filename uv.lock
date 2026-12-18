@@ -1145,7 +1145,7 @@ wheels = [
 ]
 
 [[package]]
-name = "usvg"
+name = "unlimitedsvg-ui"
 version = "0.1.0"
 source = { editable = "." }
 default-groups = ["bench", "dev"]

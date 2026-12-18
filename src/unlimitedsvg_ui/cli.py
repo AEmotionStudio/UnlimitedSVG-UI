@@ -1,12 +1,12 @@
-"""Command line for usvg.
+"""Command line for UnlimitedSVG-UI.
 
-    usvg convert logo.png                 writes logo.svg next to the image
-    usvg batch screenshots/ -o vectors/   converts a folder
-    usvg check logo.png logo.svg          compares an SVG with its image, picture and text
-    usvg export logo.svg --format pdf     writes logo.pdf; also EPS, themes, tokens, React, animation
-    usvg icons pictures/ -o icons/        square 24-unit icons, optionally as React components
-    usvg serve                            local web page with live preview
-    usvg engine                           starts the model server
+    unlimitedsvg-ui convert logo.png                 writes logo.svg next to the image
+    unlimitedsvg-ui batch screenshots/ -o vectors/   converts a folder
+    unlimitedsvg-ui check logo.png logo.svg          compares an SVG with its image, picture and text
+    unlimitedsvg-ui export logo.svg --format pdf     writes logo.pdf; also EPS, themes, tokens, React, animation
+    unlimitedsvg-ui icons pictures/ -o icons/        square 24-unit icons, optionally as React components
+    unlimitedsvg-ui serve                            local web page with live preview
+    unlimitedsvg-ui engine                           starts the model server
 """
 
 import argparse
@@ -24,7 +24,7 @@ from .score import render_png
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 ENGINE_SCRIPT = ROOT / "scripts" / "serve_vllm.sh"
-MISSING_SCRIPT = (f"Missing {ENGINE_SCRIPT}. Starting the model server needs a git checkout of usvg "
+MISSING_SCRIPT = (f"Missing {ENGINE_SCRIPT}. Starting the model server needs a git checkout of UnlimitedSVG-UI "
                   "set up with ./install.sh, not a package installed on its own.")
 
 
@@ -32,7 +32,7 @@ def _engine(args):
     engine = Engine(args.engine_url)
     if not engine.healthy():
         sys.exit(f"The model server is not running at {args.engine_url}.\n"
-                 "Start it in another terminal with: usvg engine   (ready after about two minutes)")
+                 "Start it in another terminal with: unlimitedsvg-ui engine   (ready after about two minutes)")
     return engine
 
 
@@ -160,9 +160,9 @@ def cmd_batch(args):
         print(f"[{index}/{len(images)}] {source.name}: {state}, {len(result.attempts)} attempt(s)", flush=True)
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "usvg-report.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    (out_dir / "unlimitedsvg-ui-report.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
     print(f"\n{len(rows) - failed} converted, {flagged} to check, {failed} failed. "
-          f"Details in {out_dir / 'usvg-report.json'}")
+          f"Details in {out_dir / 'unlimitedsvg-ui-report.json'}")
     return 1 if failed else 0
 
 
@@ -177,7 +177,7 @@ def cmd_check(args):
     try:
         image = load(image_path)
     except (UnidentifiedImageError, OSError) as error:
-        sys.exit(f"{image_path} is not an image usvg can read: {error}")
+        sys.exit(f"{image_path} is not an image UnlimitedSVG-UI can read: {error}")
     svg_text = svg_path.read_text(encoding="utf-8")
     try:
         score = compare(svg_text, image)
@@ -322,7 +322,7 @@ def cmd_serve(args):
 
     # Check before anything starts: uvicorn only finds out after loading the model server.
     if not _port_free(args.port):
-        return fail(f"Port {args.port} is already in use, perhaps by another usvg. Try another: PORT=9000 ./start.sh")
+        return fail(f"Port {args.port} is already in use, perhaps by another UnlimitedSVG-UI. Try another: PORT=9000 ./start.sh")
 
     # Uploads larger than a megabyte are spooled to a temporary file: keep those in this folder,
     # and clear what an earlier run left, as ComfyUI does with its temp folder.
@@ -336,13 +336,13 @@ def cmd_serve(args):
 
         from .gpu import NEEDED_MIB, Card, EngineProcess
 
-        if not ENGINE_SCRIPT.exists() and not os.environ.get("USVG_ENGINE_COMMAND"):
+        if not ENGINE_SCRIPT.exists() and not os.environ.get("UNLIMITEDSVG_ENGINE_COMMAND"):
             return fail(MISSING_SCRIPT)
         log = engine_log()
         engine = Engine(args.engine_url)
         # For development: another command to run as the model server, and how much free GPU memory to insist on.
-        command = shlex.split(os.environ["USVG_ENGINE_COMMAND"]) if os.environ.get("USVG_ENGINE_COMMAND") else ["bash", str(ENGINE_SCRIPT)]
-        needed = int(os.environ.get("USVG_ENGINE_NEEDED_MIB", NEEDED_MIB))
+        command = shlex.split(os.environ["UNLIMITEDSVG_ENGINE_COMMAND"]) if os.environ.get("UNLIMITEDSVG_ENGINE_COMMAND") else ["bash", str(ENGINE_SCRIPT)]
+        needed = int(os.environ.get("UNLIMITEDSVG_ENGINE_NEEDED_MIB", NEEDED_MIB))
         card = Card(engine.healthy, launch=lambda: EngineProcess(command, log), needed=needed)
         # Closing the terminal window sends a hang-up, which would end this program at once and leave the model
         # server holding the GPU. Treat it as a request to stop, so the usual shutdown runs.
@@ -390,9 +390,9 @@ def cmd_engine(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="usvg", description="Turn clean digital images into editable SVG.")
-    parser.add_argument("--version", action="version", version=f"usvg {__version__}")
-    parser.add_argument("--engine-url", default=os.environ.get("USVG_ENGINE_URL", DEFAULT_URL),
+    parser = argparse.ArgumentParser(prog="unlimitedsvg-ui", description="Turn clean digital images into editable SVG.")
+    parser.add_argument("--version", action="version", version=f"UnlimitedSVG-UI {__version__}")
+    parser.add_argument("--engine-url", default=os.environ.get("UNLIMITEDSVG_ENGINE_URL", DEFAULT_URL),
                         help="model server address (default %(default)s)")
     commands = parser.add_subparsers(dest="command", required=True)
 

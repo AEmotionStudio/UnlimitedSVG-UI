@@ -1,4 +1,4 @@
-// Calls to the usvg server. Every failure becomes an Error whose message can be shown as it is.
+// Calls to the UnlimitedSVG-UI server. Every failure becomes an Error whose message can be shown as it is.
 
 async function request(method, url, body) {
   const options = { method };
@@ -6,7 +6,7 @@ async function request(method, url, body) {
   else if (body !== undefined) { options.body = JSON.stringify(body); options.headers = { "Content-Type": "application/json" }; }
   let response;
   try { response = await fetch(url, options); }
-  catch { throw new Error("This page lost its connection to usvg. Check that it is still running."); }
+  catch { throw new Error("This page lost its connection to UnlimitedSVG-UI. Check that it is still running."); }
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))).detail;
     throw new Error(typeof detail === "string" ? detail : `The request failed (${response.status}).`);

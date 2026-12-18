@@ -202,7 +202,7 @@ function renderCard(card) {
   } else {
     box.className = "engine down";
     text.replaceChildren("Model server not running. Start it with ");
-    const code = document.createElement("code"); code.textContent = "usvg engine"; text.append(code);
+    const code = document.createElement("code"); code.textContent = "unlimitedsvg-ui engine"; text.append(code);
   }
   emit("card");
 }
@@ -215,7 +215,7 @@ async function checkEngine() {
     renderCard(health.card);
   } catch {
     box.className = "engine down";
-    text.textContent = "This page lost its connection to usvg.";
+    text.textContent = "This page lost its connection to UnlimitedSVG-UI.";
   }
 }
 
