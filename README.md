@@ -4,9 +4,9 @@ Turns screenshots, slides, flat logos and icons into SVG you can edit, using
 Baidu's [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) model on
 your own GPU. Nothing leaves the machine.
 
-![The UnlimitedSVG-UI workspace converting two images with the image and the SVG side by side, a layer recoloured by hand, then the assistant making a title bigger, hiding a footer and darkening a panel](docs/demo.gif)
+![The UnlimitedSVG-UI workspace converting a slide beside its image, then a logo. The logo's lettering is rewritten as text, a peak is drawn with the pen and joined to the top bar, its point is pulled up and it is recoloured. The assistant then makes a bar blue and the name bigger, and the page switches to its dark theme](docs/demo.gif)
 
-Two real conversions on an RTX 4070, a quick edit by hand, then two requests to the assistant (a local Ollama model). Nothing is sped up; pauses where the screen does not change are cut to 2.5 seconds, which is mostly the wait while the card is handed from the conversion model to the assistant.
+Two real conversions on an RTX 4070, then the logo reworked: lettering the model drew badly is written as text and what is left of it deleted, a shape is drawn and combined with another, and the assistant (a local Ollama model) makes the last changes. Nothing is sped up; pauses where the screen does not change are cut to 1.5 seconds, which is mostly the wait while the card is handed from the conversion model to the assistant.
 
 The output has named groups, real `<text>` elements and few path nodes, so it
 opens cleanly in Inkscape or Figma. A tracer gives a closer picture but
@@ -560,12 +560,13 @@ The stand-in ComfyUI accepts any workflow, so for Draw from a description a
 `bench/agent_probe.py` measures how well Ollama models drive the tools; see
 [bench/README.md](bench/README.md).
 
-To record the demo animation again (needs Chromium; `--ask` needs Ollama and
-a workspace that manages the conversion model, so the two can take turns):
+To record the demo animation again (needs Chromium, Ollama, and a workspace
+that manages the conversion model, so the two can take turns; `--ask ""`
+leaves the assistant out):
 
 ```sh
 UNLIMITEDSVG_HOME=$(mktemp -d) uv run unlimitedsvg-ui serve --manage-engine     # an empty history for the picture
-uv run python scripts/record_demo.py IMAGE [IMAGE ...] --tour --ask "REQUEST" --max-pause 2.5 --out docs/demo.gif
+uv run python scripts/record_demo.py --out docs/demo.gif       # once the model is ready
 ```
 
 The benchmark that decided the scope is in [bench/](bench/).

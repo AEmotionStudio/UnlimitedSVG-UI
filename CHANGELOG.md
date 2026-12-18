@@ -14,6 +14,9 @@ been released, so entries are grouped by the day the work was pushed.
   `unlimitedsvg-ui-report.json`. After updating, run `./install.sh` once: it
   does not download the model or its server again, and history in `data/` is
   kept. Entries below use the old name.
+- **New demo.** The README's animation shows the new name, the pen, combining
+  shapes, moving points, writing lettering as text and the dark theme.
+  `scripts/record_demo.py` films it with real mouse and keyboard events.
 
 ### Fixed
 
