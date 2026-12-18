@@ -1,6 +1,8 @@
 """Render the Æmotion Studio mark as terminal text, for src/unlimitedsvg_ui/console/logo.py.
 
-    .venv/bin/python scripts/make_logo.py [WIDTH] [THRESHOLD]
+    .venv/bin/python scripts/make_logo.py IMAGE [WIDTH] [THRESHOLD]
+
+The logo image itself is not kept in this project.
 
 Each character is a 2 x 2 block of quadrants (▘▝▀▖▌▞▛▗▚▐▜▄▙▟█), and a terminal
 cell is about twice as tall as wide, so WIDTH columns take WIDTH / 2 rows. Only
@@ -9,15 +11,13 @@ output into logo.py and tidy any stray quadrant by hand.
 """
 
 import sys
-from pathlib import Path
 
 from PIL import Image
 
-LOGO = Path(__file__).resolve().parents[1] / "docs" / "aemotion-studio-logo.png"
 QUADRANTS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"     # index: 1 top left, 2 top right, 4 bottom left, 8 bottom right
 
 
-def render(width=32, threshold=70, path=LOGO):
+def render(path, width=32, threshold=70):
     rows = width // 2
     image = Image.open(path).convert("L").resize((width * 2, rows * 2), Image.BOX)
     lines = []
@@ -36,6 +36,8 @@ def render(width=32, threshold=70, path=LOGO):
 
 
 if __name__ == "__main__":
-    width = int(sys.argv[1]) if len(sys.argv) > 1 else 32
-    threshold = int(sys.argv[2]) if len(sys.argv) > 2 else 70
-    print("\n".join(render(width, threshold)))
+    if len(sys.argv) < 2:
+        sys.exit("usage: make_logo.py IMAGE [WIDTH] [THRESHOLD]")
+    width = int(sys.argv[2]) if len(sys.argv) > 2 else 32
+    threshold = int(sys.argv[3]) if len(sys.argv) > 3 else 70
+    print("\n".join(render(sys.argv[1], width, threshold)))

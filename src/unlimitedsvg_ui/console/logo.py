@@ -1,6 +1,6 @@
 """The Æmotion Studio mark and the UnlimitedSVG-UI wordmark, as terminal text.
 
-MARK and MARK_SMALL come from docs/aemotion-studio-logo.png through
+MARK and MARK_SMALL come from the studio's logo image through
 scripts/make_logo.py (32 columns at threshold 80, 24 at 100). They are kept here
 as text so starting UnlimitedSVG-UI never reads the picture.
 """
