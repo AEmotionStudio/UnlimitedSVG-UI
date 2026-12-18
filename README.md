@@ -20,8 +20,7 @@ thousands of nodes and no text.
 | Dense diagrams, textured or badge-style logos | Often wrong; check carefully |
 | Photos, photographed whiteboards, pencil sketches | Out of scope: slow and poor |
 
-The background and the reasons are in
-[the proposal](unlimited-svg-build-proposal.md).
+The benchmark behind this is in [bench/](bench/).
 
 ## Set up
 

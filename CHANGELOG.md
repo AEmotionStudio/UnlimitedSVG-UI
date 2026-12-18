@@ -200,7 +200,6 @@ environment in the folder. Your history is not moved for you: move
 - The README's set-up section is `./install.sh`, then `./start.sh`, with what
   each requirement is for, which folders usvg uses, how to update, and how to
   use the model server from another computer through an SSH tunnel.
-- The build proposal is marked as the plan written before usvg was built.
 
 ### Fixed
 

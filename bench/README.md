@@ -1,7 +1,7 @@
 # Benchmark
 
-Decides whether the build goes ahead. The pass criteria are in
-[the proposal](../unlimited-svg-build-proposal.md#benchmark).
+Measures how well the model converts each kind of image. It decided what the
+tool is meant for.
 
 ## Images
 
