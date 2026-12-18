@@ -143,6 +143,9 @@ Then convert from another terminal:
 .venv/bin/usvg convert logo.png -o out.svg --png 2048 --diff
 .venv/bin/usvg batch screenshots/ -o svg/ -r       # a folder; writes usvg-report.json
 .venv/bin/usvg check logo.png logo.svg             # compare any SVG with its image; no model needed
+.venv/bin/usvg export logo.svg -f pdf              # also eps, png, themed-svg, tokens-css, tokens-json,
+                                                   # react-tsx, react-jsx, animated-svg
+.venv/bin/usvg icons icons/ -o out/ --react tsx    # square 24-unit icons in currentColor, from images or SVGs
 .venv/bin/usvg serve                               # web page at http://127.0.0.1:8765
 ```
 
@@ -293,7 +296,24 @@ request is one undo step, and Stop ends it at once. More under
 [Assistant and MCP](#assistant-and-mcp).
 
 **Export.** Download the SVG, a PNG at the width you choose, or every finished
-conversion as a zip.
+conversion as a zip. The second row of export controls offers other formats:
+
+| Format | What you get |
+| --- | --- |
+| PDF, EPS | The drawing as vectors, with its text as text, for print and other design programs |
+| SVG with light and dark colours | One SVG whose colours follow the viewer's light or dark setting. The drawing's own colours stay as they are; the other scheme is worked out a colour at a time |
+| Colour tokens, CSS or JSON | Every colour named by its hue (`--blue-1`, `--blue-2`, lightest first), with light and dark values |
+| React component, TSX or JSX | A component that takes the usual SVG props, so `className` and `width` work |
+| Animated SVG | Layers fade in one after another, or lines draw on. Plain CSS, and still for people who ask for less motion |
+
+"No background" leaves out the shape that fills the sheet behind everything.
+"As an icon" frames the drawing in a 24-unit square with even margins and,
+when it has one colour, draws it in `currentColor` so it takes the colour of
+the text around it. Both apply to the SVG and PNG downloads too.
+
+Working out the dark colours one at a time cannot see context: on a busy
+card, white text on a lime block stays white while the block gets lighter, so
+check a themed SVG before you use it.
 
 Conversions are stored in `data/history`, up to 100, oldest removed first.
 "Clear history" in the page deletes them. Set `USVG_HOME` to keep `data/`
@@ -359,7 +379,7 @@ The server answers only requests from this computer.
 | Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `merge_similar_colours`, `set_text`, `rename` |
 | Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
 | Add and remove | `add`, `delete`, `hide`, `show` |
-| History and files | `undo`, `redo`, `convert_image`, `draw_image`, `export_svg` |
+| History and files | `undo`, `redo`, `convert_image`, `draw_image`, `export_svg`, `save_as` |
 | Redraw | `redraw_area`: an area given in sheet units, or every flagged area |
 
 `redraw_area` is for MCP clients only. The assistant holds the graphics card
@@ -379,6 +399,12 @@ while it works, so it could not hand it to the conversion model and wait.
 
 `convert` refuses to replace an existing file without `--force`. `batch` skips
 images whose output exists unless you pass `--overwrite`.
+
+`export` takes `--transparent`, `--icon SIZE`, `--single-colour`,
+`--animation fade|draw` and `--width` (for PNG), and writes next to the SVG
+unless you give `-o`. `icons` converts each image with the model, then frames
+each drawing on a `--size` grid (default 24); `--keep-colours` keeps a
+one-colour icon's colour instead of `currentColor`.
 
 ## What happens to an image
 

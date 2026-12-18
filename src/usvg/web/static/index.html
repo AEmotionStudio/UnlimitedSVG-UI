@@ -140,6 +140,25 @@
             <select id="png-width"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option></select>
           </label>
         </span>
+        <span class="group export-more" id="export-more" hidden>
+          <select id="export-format" aria-label="Another format">
+            <option value="pdf">PDF</option>
+            <option value="eps">EPS</option>
+            <option value="themed-svg">SVG with light and dark colours</option>
+            <option value="tokens-css">Colour tokens, CSS</option>
+            <option value="tokens-json">Colour tokens, JSON</option>
+            <option value="react-tsx">React component, TSX</option>
+            <option value="react-jsx">React component, JSX</option>
+            <option value="animated-svg">Animated SVG</option>
+          </select>
+          <select id="export-animation" aria-label="How it is animated" hidden>
+            <option value="fade">Layers fade in</option>
+            <option value="draw">Lines draw on</option>
+          </select>
+          <a class="button" id="download-other">Download</a>
+          <label class="inline" title="Leave out the shape that fills the sheet behind everything"><input type="checkbox" id="export-transparent"> No background</label>
+          <label class="inline" title="Square, on a 24-unit grid, without the background, in the text colour when it has one colour"><input type="checkbox" id="export-icon"> As an icon</label>
+        </span>
       </div>
       <ul class="messages" id="messages"></ul>
       <div class="text-box" id="text-box" hidden>

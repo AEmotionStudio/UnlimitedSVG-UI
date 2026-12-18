@@ -3,6 +3,8 @@
     usvg convert logo.png                 writes logo.svg next to the image
     usvg batch screenshots/ -o vectors/   converts a folder
     usvg check logo.png logo.svg          compares an SVG with its image, picture and text
+    usvg export logo.svg --format pdf     writes logo.pdf; also EPS, themes, tokens, React, animation
+    usvg icons pictures/ -o icons/        square 24-unit icons, optionally as React components
     usvg serve                            local web page with live preview
     usvg engine                           starts the model server
 """
@@ -202,6 +204,81 @@ def cmd_check(args):
     return 1 if warnings or issues else 0
 
 
+def _export_options(args):
+    return {"transparent": args.transparent, "icon": args.icon, "single_colour": args.single_colour,
+            "animation": args.animation}
+
+
+def cmd_export(args):
+    from .export import FORMATS, ExportError, component_name, export
+    source = Path(args.svg)
+    if not source.is_file():
+        sys.exit(f"No such file: {source}")
+    ending = FORMATS[args.format][1]
+    stem = component_name(source.stem) if args.format.startswith("react") else source.stem
+    target = Path(args.output) if args.output else source.with_name(stem + ending)
+    if target.resolve() == source.resolve() or (target.exists() and not args.force):
+        sys.exit(f"{target} already exists. Use --force to replace it, or -o to write somewhere else.")
+    try:
+        data = export(source.read_text(encoding="utf-8"), args.format, source.stem, width=args.width, **_export_options(args))
+    except ExportError as error:
+        sys.exit(str(error))
+    target.write_bytes(data)
+    print(f"{source} -> {target}")
+    return 0
+
+
+def cmd_icons(args):
+    from .export import ExportError, component_name, export
+    from .prepare import load
+    source_dir, out_dir = Path(args.input), Path(args.output)
+    if not source_dir.is_dir():
+        sys.exit(f"No such folder: {source_dir}")
+    pattern = "**/*" if args.recursive else "*"
+    files = sorted(path for path in source_dir.glob(pattern)
+                   if path.suffix.lower() in IMAGE_EXTS | {".svg"} and not path.name.endswith((".render.png", ".diff.png")))
+    if not files:
+        sys.exit(f"No images or SVG files in {source_dir}")
+    engine = _engine(args) if any(path.suffix.lower() != ".svg" for path in files) else None
+    out_dir.mkdir(parents=True, exist_ok=True)
+    made, failed = 0, 0
+    for index, path in enumerate(files, 1):
+        stem = path.relative_to(source_dir).with_suffix("")
+        target = out_dir / stem.with_suffix(".svg")
+        if target.exists() and not args.overwrite:
+            print(f"[{index}/{len(files)}] {path.name}: skipped, output exists")
+            continue
+        if path.suffix.lower() == ".svg":
+            svg = path.read_text(encoding="utf-8")
+        else:
+            try:
+                result = convert(load(path), engine, temperatures=_temperatures(args), clean=not args.no_clean)
+            except EngineError as error:
+                sys.exit(str(error))
+            if not result.ok:
+                failed += 1
+                print(f"[{index}/{len(files)}] {path.name}: FAILED to convert")
+                continue
+            svg = result.svg
+        try:
+            icon = export(svg, "svg", stem.name, icon=args.size, single_colour=not args.keep_colours).decode()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(icon, encoding="utf-8")
+            written = [target]
+            if args.react:
+                component = target.with_name(component_name(stem.name) + "." + args.react)
+                component.write_bytes(export(icon, f"react-{args.react}", stem.name))
+                written.append(component)
+        except ExportError as error:
+            failed += 1
+            print(f"[{index}/{len(files)}] {path.name}: {error}")
+            continue
+        made += 1
+        print(f"[{index}/{len(files)}] {path.name} -> {', '.join(str(item.relative_to(out_dir)) for item in written)}")
+    print(f"\n{made} icons made, {failed} failed, in {out_dir}")
+    return 1 if failed else 0
+
+
 def _port_free(port):
     import socket
 
@@ -347,6 +424,32 @@ def main(argv=None):
     check.add_argument("--diff", action="store_true", help="also write NAME.diff.png next to the SVG")
     check.add_argument("--no-text-check", action="store_true", help="compare the picture only")
     check.set_defaults(run=cmd_check)
+
+    from .export import ANIMATIONS, FORMATS
+    out = commands.add_parser("export", help="write an SVG in another format: PDF, EPS, themes, tokens, React, animation")
+    out.add_argument("svg")
+    out.add_argument("--format", "-f", required=True, choices=list(FORMATS))
+    out.add_argument("-o", "--output", help="file to write (default: next to the SVG)")
+    out.add_argument("--force", action="store_true", help="replace the output file if it exists")
+    out.add_argument("--transparent", action="store_true", help="leave out the shape that fills the sheet behind everything")
+    out.add_argument("--icon", type=int, metavar="SIZE", help="frame it as a square icon on a SIZE-unit grid")
+    out.add_argument("--single-colour", action="store_true", help="draw a one-colour drawing in currentColor")
+    out.add_argument("--animation", choices=ANIMATIONS, default="fade", help="for animated-svg (default %(default)s)")
+    out.add_argument("--width", type=int, default=2048, help="for png: pixels across (default %(default)s)")
+    out.set_defaults(run=cmd_export)
+
+    icons = commands.add_parser("icons", help="make square icons from a folder of images or SVG files")
+    icons.add_argument("input")
+    icons.add_argument("-o", "--output", required=True, help="folder for the icons")
+    icons.add_argument("--size", type=int, default=24, help="the grid the icons are drawn on (default %(default)s)")
+    icons.add_argument("--react", choices=("tsx", "jsx"), help="also write a React component for each")
+    icons.add_argument("--keep-colours", action="store_true", help="keep a one-colour icon's colour instead of currentColor")
+    icons.add_argument("-r", "--recursive", action="store_true", help="include subfolders")
+    icons.add_argument("--overwrite", action="store_true", help="redo icons that already exist")
+    icons.add_argument("--retries", type=int, default=len(TEMPERATURES) - 1, choices=range(len(TEMPERATURES)),
+                       help="for images: extra attempts when one fails (default %(default)s)")
+    icons.add_argument("--no-clean", action="store_true", help="for images: keep the model's SVG as generated")
+    icons.set_defaults(run=cmd_icons)
 
     serve = commands.add_parser("serve", help="open the local web page with live preview")
     serve.add_argument("--port", type=int, default=8765)

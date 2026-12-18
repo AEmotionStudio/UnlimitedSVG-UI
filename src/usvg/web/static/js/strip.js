@@ -127,10 +127,18 @@ function render() {
   $("retry-box").hidden = busy;
   $("check").hidden = busy || !hasResult || !meta.edited;
   $("redraw-flagged").hidden = busy || !hasResult || !meta.flagged_cells.length;
-  $("export-box").hidden = busy || !hasResult;
+  $("export-box").hidden = $("export-more").hidden = busy || !hasResult;
   if (hasResult) {
-    $("download-svg").href = api.url.svg(meta.id);
-    $("download-png").href = api.url.png(meta.id, $("png-width").value);
+    // "No background" and "As an icon" change every download, the SVG and PNG ones too.
+    const icon = $("export-icon").checked, transparent = $("export-transparent").checked;
+    const options = format => ({ format, transparent: transparent || icon, ...(icon ? { icon: 24, single_colour: true } : {}) });
+    const plain = !icon && !transparent;
+    $("download-svg").href = plain ? api.url.svg(meta.id) : api.url.export(meta.id, options("svg"));
+    $("download-png").href = plain ? api.url.png(meta.id, $("png-width").value)
+      : api.url.export(meta.id, { ...options("png"), width: $("png-width").value });
+    const format = $("export-format").value;
+    $("export-animation").hidden = format !== "animated-svg";
+    $("download-other").href = api.url.export(meta.id, { ...options(format), animation: $("export-animation").value });
   }
 }
 
@@ -165,5 +173,25 @@ export function initStrip() {
       : `No differing areas. Similarity ${checked.ssim.toFixed(2)}`);
   };
   $("png-width").onchange = render;
+  for (const id of ["export-format", "export-animation", "export-transparent", "export-icon"]) $(id).onchange = render;
+  // Fetched first, so a format that cannot be made says why instead of opening an error page.
+  $("download-other").onclick = async event => {
+    event.preventDefault();
+    const link = event.currentTarget;
+    const response = await fetch(link.href);
+    if (!response.ok) {
+      let reason = "That export could not be made.";
+      try { reason = (await response.json()).detail || reason; } catch {}
+      notice(reason, true);
+      return;
+    }
+    const name = (response.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/);
+    const url = URL.createObjectURL(await response.blob());
+    const save = el("a", { href: url, download: name ? name[1] : "export" });
+    document.body.append(save);
+    save.click();
+    save.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
   render();
 }

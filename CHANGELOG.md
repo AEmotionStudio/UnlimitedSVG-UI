@@ -7,6 +7,16 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Export to other formats.** A second row of export controls, the new
+  `usvg export` command and the MCP tool `save_as` write PDF and EPS, an SVG
+  whose colours follow the viewer's light or dark setting, colour tokens as
+  CSS or JSON, a React component (TSX or JSX), and an animated SVG where
+  layers fade in or lines draw on. "No background" leaves out the shape
+  behind everything; "As an icon" frames the drawing in a 24-unit square in
+  `currentColor`. `usvg icons` does that for a whole folder of images or
+  SVGs, with React components if asked. PDF and EPS need CairoSVG, now a
+  dependency.
+
 - **Draw from a description (text-to-SVG).** With ComfyUI running, a box at
   the top of the list draws a picture from a description with your own
   text-to-image workflow and converts it. Export the workflow with

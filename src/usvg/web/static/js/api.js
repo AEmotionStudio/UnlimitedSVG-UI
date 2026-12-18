@@ -58,5 +58,6 @@ export const api = {
     diff: (id, version) => `${job(id)}/diff.png?v=${version}`,
     svg: id => `${job(id)}/result.svg?download_file=true`,
     png: (id, width) => `${job(id)}/result.png?width=${width}`,
+    export: (id, options) => `${job(id)}/export?${new URLSearchParams(options)}`,
   },
 };

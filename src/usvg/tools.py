@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 
-from . import comfy, geometry, palette, region
+from . import comfy, export, geometry, palette, region
 from .ops import ORDERS, SHAPES, OperationError, normalise_colour
 from .score import GRID
 from .store import BUSY
@@ -572,6 +572,23 @@ def redraw_area(session, x=None, y=None, width=None, height=None, flagged="no"):
     return f"{meta.get('message') or 'Done.'} Similarity to the image is now {meta['ssim']:.2f}."
 
 
+def save_as(session, path, format, transparent="no", icon="no", animation="fade"):
+    file = Path(str(path)).expanduser()
+    if file.exists():
+        raise ToolError(f"{file} already exists. Choose another name.")
+    if not file.parent.is_dir():
+        raise ToolError(f"There is no folder {file.parent}.")
+    meta = session.space.meta(session.job_id)
+    try:
+        data = export.export(session.space.export_svg(session.job_id), format, meta["name"],
+                             transparent=transparent == "yes", icon=24 if icon == "yes" else None,
+                             single_colour=icon == "yes", animation=animation)
+    except export.ExportError as error:
+        raise ToolError(str(error))
+    file.write_bytes(data)
+    return f"Wrote {export.FORMATS[format][2]} to {file} ({len(data):,} bytes)."
+
+
 def export_svg(session, path=None):
     svg = session.space.export_svg(session.job_id)
     if path is None:
@@ -704,6 +721,17 @@ TOOLS = [
          edits=True, mcp_only=True),
     Tool("export_svg", "The document as SVG text, or written to a new .svg file if a path is given.", export_svg,
          {"path": {"type": "string", "description": "Optional path of a new .svg file to write."}}, mcp_only=True),
+    Tool("save_as", "Write the document to a new file in another format: PDF, EPS, PNG, an SVG with light and dark "
+         "colours, colour tokens, a React component or an animated SVG. Can leave out the background or frame it "
+         "as an icon.", save_as,
+         {"path": {"type": "string", "description": "Path of the new file."},
+          "format": {"type": "string", "enum": list(export.FORMATS)},
+          "transparent": {"type": "string", "enum": ["no", "yes"], "description": "yes leaves out the background."},
+          "icon": {"type": "string", "enum": ["no", "yes"],
+                   "description": "yes frames it as a square 24-unit icon, in the text colour if it has one colour."},
+          "animation": {"type": "string", "enum": list(export.ANIMATIONS),
+                        "description": "For animated-svg: fade brings layers in one by one; draw draws lines on."}},
+         ("path", "format"), mcp_only=True),
 ]
 BY_NAME = {tool.name: tool for tool in TOOLS}
 

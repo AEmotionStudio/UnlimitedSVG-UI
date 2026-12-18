@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from .. import agent, comfy, palette, region, textcheck, textfix, tools
+from .. import agent, comfy, export, palette, region, textcheck, textfix, tools
 from ..clean import clean as clean_svg
 from ..convert import TEMPERATURES, acceptable, pick_best, rank, run_attempt, warnings_for
 from ..engine import Engine, EngineError
@@ -803,6 +803,23 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
         meta = finished(job_id)
         return download(render_png(space.export_svg(job_id), max(16, min(width, 8192))), "image/png",
                         f"{safe_name(meta['name'])}.png" if download_file else None)
+
+    @app.get("/api/jobs/{job_id}/export")
+    def export_file(job_id: str, format: str = "svg", transparent: bool = False, icon: int = 0,
+                    single_colour: bool = False, animation: str = "fade", width: int = 2048):
+        meta = finished(job_id)
+        if format not in export.FORMATS:
+            raise HTTPException(400, f"The format is one of: {', '.join(export.FORMATS)}.")
+        if icon and not 8 <= icon <= 1024:
+            raise HTTPException(400, "An icon grid is from 8 to 1024 units.")
+        try:
+            data = export.export(space.export_svg(job_id), format, meta["name"], transparent=transparent,
+                                 icon=icon or None, single_colour=single_colour, animation=animation, width=width)
+        except export.ExportError as error:
+            raise HTTPException(400, str(error))
+        media, ending, _ = export.FORMATS[format]
+        name = export.component_name(meta["name"]) if format.startswith("react") else safe_name(meta["name"])
+        return download(data, media, f"{name}{ending}")
 
     @app.get("/api/jobs/{job_id}/diff.png")
     def result_diff(job_id: str):
