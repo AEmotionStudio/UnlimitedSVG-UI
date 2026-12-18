@@ -143,7 +143,7 @@ def install_generate(model, probe, temperature, max_new_tokens):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model-dir", default=ROOT / "third_party/unlimited-svg/model")
+    parser.add_argument("--model-dir", default=ROOT / "models/unlimited-svg")
     parser.add_argument("--images", default=ROOT / "bench/images")
     parser.add_argument("--out", required=True)
     parser.add_argument("--temperature", type=float, default=0.0)

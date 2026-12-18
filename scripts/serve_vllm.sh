@@ -9,7 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV="${UNLIMITEDSVG_VLLM_VENV:-$ROOT/.venv-vllm}"
-MODEL="$ROOT/third_party/unlimited-svg/model"
+MODEL="$ROOT/models/unlimited-svg"
 DATA="${UNLIMITEDSVG_HOME:-$ROOT/data}"
 CACHE="$DATA/cache"
 
@@ -51,6 +51,9 @@ export XDG_CACHE_HOME="$CACHE" XDG_CONFIG_HOME="$CACHE/config" \
   TORCH_EXTENSIONS_DIR="$CACHE/torch_extensions" TORCH_HOME="$CACHE/torch" \
   FLASHINFER_WORKSPACE_BASE="$CACHE" CUTE_DSL_CACHE_DIR="$CACHE/cute" \
   CUDA_CACHE_PATH="$CACHE/nv" HF_HOME="$CACHE/huggingface"
+# Some libraries (humming) have no setting for this and always write to the home folder: give them one here.
+mkdir -p "$CACHE/home"
+export HOME="$CACHE/home"
 
 # Cap the server's RAM where systemd can, so a run that needs too much stops by itself instead of
 # taking the desktop session down. Without a user systemd (containers, WSL2 by default, other init

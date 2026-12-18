@@ -37,7 +37,7 @@ python3 bench/make_generated.py
 image processor to 2048 × 2048 without tiling. The patch edits one file inside
 that environment; `install.sh` applies it again on every run, so running it
 after a vLLM reinstall puts it back. It also downloads the weights, as
-described in [third_party/README.md](../third_party/README.md).
+described in [models/README.md](../models/README.md).
 
 The transformers environment is only for the benchmark:
 

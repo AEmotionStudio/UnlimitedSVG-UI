@@ -5,9 +5,10 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
-# Upstream code and model weights (fetched at a pinned revision, see third_party/README.md)
-third_party/unlimited-svg/repo/
-third_party/unlimited-svg/model/
+# Models (downloaded by install.sh, see models/README.md) and Baidu's code, if fetched for reading
+models/*
+!models/README.md
+third_party/
 *.safetensors
 
 # uv, its Python and cache, and UnlimitedSVG-UI's history, logs and caches (see install.sh)

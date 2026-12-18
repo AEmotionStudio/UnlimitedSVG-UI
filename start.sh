@@ -29,6 +29,11 @@ done
 red() { if [[ -t 2 ]]; then printf '\033[1;31m✖\033[0m %s\n' "$*" >&2; else printf 'ERROR: %s\n' "$*" >&2; fi; }
 
 APP="$ROOT/.venv/bin/unlimitedsvg-ui"
+# Anything missing, or out of date after a git pull: install.sh lists it and asks before downloading.
+if ! "$ROOT/install.sh" --check && [[ -t 0 ]]; then
+  STARTING=1 "$ROOT/install.sh" || [[ -x "$APP" ]] || exit 1
+  echo
+fi
 if [[ ! -x "$APP" ]]; then
   red "UnlimitedSVG-UI is not installed. Run ./install.sh first."
   exit 1
@@ -49,8 +54,11 @@ engine_ready() { curl -sf -o /dev/null --max-time 2 "$ENGINE_URL/health"; }
 
 # UnlimitedSVG-UI starts the model server itself, so it can unload it for the assistant and load it again.
 # A model server that is already running is used as it is, and the banner says so.
+# Without the model there is nothing to start: the page still opens, for editing.
 MANAGE=()
-engine_ready || MANAGE=(--manage-engine)
+if ! engine_ready && [[ -f "$ROOT/models/unlimited-svg/config.json" && -x "${UNLIMITEDSVG_VLLM_VENV:-$ROOT/.venv-vllm}/bin/python" ]]; then
+  MANAGE=(--manage-engine)
+fi
 
 "$APP" serve --port "$PORT" ${MANAGE[@]+"${MANAGE[@]}"} ${SERVE_FLAGS[@]+"${SERVE_FLAGS[@]}"} &
 serve_pid=$!

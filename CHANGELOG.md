@@ -14,12 +14,26 @@ been released, so entries are grouped by the day the work was pushed.
   `unlimitedsvg-ui-report.json`. After updating, run `./install.sh` once: it
   does not download the model or its server again, and history in `data/` is
   kept. Entries below use the old name.
+- **`./start.sh` installs what is missing.** It checks each time, lists what
+  it would download and asks: first the app, then the model and its server.
+  Without those the workspace still opens for editing. `./install.sh` is still
+  there to install without starting.
+- **Models live in `models/`.** The conversion model moved from
+  `third_party/unlimited-svg/model` to `models/unlimited-svg`.
+- **The model comes from our mirror.** `install.sh` downloads it from
+  `AEmotionStudio/Unlimited-SVG` on Hugging Face, an unmodified copy of Baidu's
+  at the revision used so far. An existing install downloads it once more
+  (6.3 GB) the next time `install.sh` runs.
 - **New demo.** The README's animation shows the new name, the pen, combining
   shapes, moving points, writing lettering as text and the dark theme.
   `scripts/record_demo.py` films it with real mouse and keyboard events.
 
 ### Fixed
 
+- **Nothing is reported to Microsoft.** ONNX Runtime, which the text check
+  uses, sends usage reports by default. That is now turned off.
+- **Nothing is left in the home folder.** The model server's `~/.humming` and
+  ONNX Runtime's device id in `~/.cache` are no longer made.
 - **"Write as text" clears misshapen letters.** Letters the model drew too
   large or too low reached out of the line and were left lying behind the
   new text. They now go with the rest of their group.

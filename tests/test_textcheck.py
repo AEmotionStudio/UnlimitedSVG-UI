@@ -1,6 +1,9 @@
 """Tests for checking the SVG's text against the text in the image."""
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -173,6 +176,15 @@ def test_added_text_can_be_stretched_and_made_bold():
     for bad in ({"length": 0}, {"weight": "heavy"}):
         with pytest.raises(OperationError):
             document.apply([{"op": "add", "shape": "text", "x": 0, "y": 0, "text": "x", **bad}])
+
+
+def test_the_text_reader_is_told_not_to_report_its_use(tmp_path):
+    # A fresh process: ONNX Runtime looks at the setting once, when it loads, and otherwise leaves a device id here.
+    script = ("from PIL import Image; from unlimitedsvg_ui import textcheck; "
+              "textcheck.read_image(Image.new('RGB', (64, 64), 'white'))")
+    env = {name: value for name, value in os.environ.items() if name not in ("ORT_DISABLE_TELEMETRY", "XDG_CACHE_HOME")}
+    subprocess.run([sys.executable, "-c", script], env={**env, "HOME": str(tmp_path)}, check=True, timeout=60)
+    assert list(tmp_path.rglob("*")) == []
 
 
 # --- on the command line -------------------------------------------------------------

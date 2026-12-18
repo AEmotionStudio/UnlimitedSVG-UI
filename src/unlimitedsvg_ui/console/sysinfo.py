@@ -14,7 +14,7 @@ from pathlib import Path
 from ..gpu import NEEDED_MIB, gpu_info, users
 from ..paths import ROOT, data_dir
 
-MODEL_DIR = ROOT / "third_party" / "unlimited-svg" / "model"
+MODEL_DIR = ROOT / "models" / "unlimited-svg"
 VLLM_VENV = Path(os.environ.get("UNLIMITEDSVG_VLLM_VENV", ROOT / ".venv-vllm"))
 # Settings read from the environment, shown when set.
 ENV_SETTINGS = ("UNLIMITEDSVG_HOME", "UNLIMITEDSVG_ENGINE_URL", "UNLIMITEDSVG_OLLAMA_URL", "UNLIMITEDSVG_GPU_SHARE", "UNLIMITEDSVG_ENGINE_COMMAND",
@@ -108,7 +108,7 @@ def _size(path):
 def conversion_model():
     """The Unlimited-SVG weights and the model server: {present, size, revision, vllm}."""
     present = (MODEL_DIR / "config.json").exists()
-    revision = (_read(MODEL_DIR / ".usvg-revision") or "").strip() or None
+    revision = (_read(MODEL_DIR / ".revision") or "").strip() or None
     vllm = None
     for info in (VLLM_VENV / "lib").glob("python3*/site-packages/vllm-*.dist-info"):
         vllm = info.name.removeprefix("vllm-").removesuffix(".dist-info")

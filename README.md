@@ -27,17 +27,18 @@ The benchmark behind this is in [bench/](bench/).
 ```sh
 git clone https://github.com/AEmotionStudio/UnlimitedSVG-UI
 cd UnlimitedSVG-UI
-./install.sh
 ./start.sh
 ```
 
-`install.sh` checks the computer first and stops with a clear message if
-something is missing. Then it lists what it will download and asks before
-starting (`./install.sh --yes` skips the question). Running it again is safe:
-finished steps are skipped and an interrupted download resumes.
+`start.sh` looks at what is installed. The first time it checks the computer,
+lists what is missing and asks before downloading: first the app (0.8 GB), then
+the model and its server (about 15 GB). Say no to the second and the workspace
+opens for editing and exporting only; it asks again next time. An interrupted
+download resumes.
 
-To update, run `git pull`, then `./install.sh` again. To remove UnlimitedSVG-UI, delete
-the folder.
+`./install.sh` does the installing without starting, and `./install.sh --yes`
+does it without asking. To update, run `git pull`, then `./start.sh`. To remove
+UnlimitedSVG-UI, delete the folder.
 
 ### What you need
 
@@ -69,7 +70,7 @@ folder and it is gone.
 | `.uv/` | uv, if it was not already installed; its Python 3.12 and download cache |
 | `.venv/` | UnlimitedSVG-UI |
 | `.venv-vllm/` | The model server: vLLM, PyTorch, CUDA libraries |
-| `third_party/unlimited-svg/model/` | The model's weights |
+| `models/` | The conversion model, in `models/unlimited-svg/` |
 | `data/` | Conversion history, the model server's log and its compiled kernels |
 | `data/tmp/` | Temporary files, cleared each time UnlimitedSVG-UI or the model server starts |
 
@@ -575,7 +576,8 @@ The benchmark that decided the scope is in [bench/](bench/).
 UnlimitedSVG-UI is released under the [MIT licence](LICENSE).
 
 It runs Baidu's [Unlimited-SVG](https://github.com/baidu/Unlimited-SVG) model,
-which is also MIT licensed (Copyright (c) 2026 Baidu) and is downloaded
-separately, not included here. `scripts/patch_vllm.py` is taken from its
+which is also MIT licensed (Copyright (c) 2026 Baidu). `install.sh` downloads
+it from [our mirror](https://huggingface.co/AEmotionStudio/Unlimited-SVG), an
+unmodified copy; it is not included here. `scripts/patch_vllm.py` is taken from its
 README. The two photos in `bench/images/photos/` are scikit-image sample
 images, released as CC0.
