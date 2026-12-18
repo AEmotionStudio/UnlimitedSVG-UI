@@ -17,6 +17,10 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Fixed
 
+- **Stopping works with the page open.** Ctrl+C waited for every open page to
+  disconnect, so with a browser tab open the app could hang and keep the
+  graphics card. It now ends those connections itself, and gives anything
+  else still open five seconds.
 - **Restarting right after stopping works.** For about a minute after usvg
   stopped, starting it again said port 8765 was already in use.
 - **Switching between attempts is quick.** Choosing an attempt cleaned it,

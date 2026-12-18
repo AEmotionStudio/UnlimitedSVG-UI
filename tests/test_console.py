@@ -1,8 +1,15 @@
 """Tests for the terminal: the banner, the event log, and following the model server's log."""
 
 import io
+import os
+import signal
+import socket
+import subprocess
+import sys
 import time
 
+import httpx
+import pytest
 from rich.console import Console
 
 from unlimitedsvg_ui.console import banner, monitor
@@ -197,8 +204,6 @@ def test_failed_loads_stop_the_progress_row(tmp_path):
 
 
 def test_a_port_is_free_right_after_its_server_stops():
-    import socket
-
     from unlimitedsvg_ui.cli import _port_free
     server = socket.socket()
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -212,3 +217,32 @@ def test_a_port_is_free_right_after_its_server_stops():
     accepted.close()                        # the server hangs up first, so its side of the connection lingers
     client.close()
     assert _port_free(port)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="stops the server with a POSIX signal")
+def test_serve_stops_while_a_page_is_open(tmp_path):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    server = subprocess.Popen(
+        [sys.executable, "-c", "import sys; from unlimitedsvg_ui.cli import main; sys.exit(main())",
+         "--engine-url", "http://127.0.0.1:9/v1", "serve", "--port", str(port), "--plain"],
+        env={**os.environ, "UNLIMITEDSVG_HOME": str(tmp_path)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        for _ in range(150):
+            try:
+                httpx.get(url + "/api/health", timeout=2)
+                break
+            except httpx.TransportError:
+                time.sleep(0.2)
+        with httpx.stream("GET", url + "/api/events", timeout=10) as page:      # what an open browser tab holds
+            chunks = page.iter_text()
+            assert next(chunks).startswith("retry:")
+            server.send_signal(signal.SIGTERM)
+            assert "closing" not in "".join(chunks)
+            output, _ = server.communicate(timeout=4)      # sooner than the 5 second limit on other requests
+        assert "timeout graceful shutdown" not in output and "Traceback" not in output
+    finally:
+        server.kill()
+        server.wait()

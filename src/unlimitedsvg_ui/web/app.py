@@ -52,6 +52,12 @@ class Hub:
     def __init__(self):
         self._subscribers = set()
         self._lock = threading.Lock()
+        self.closing = False
+
+    def close(self):
+        """End every page's event stream: the web server waits for open connections before it stops."""
+        self.closing = True
+        self.publish({"type": "closing"})       # wakes the streams that are waiting for an event
 
     def subscribe(self):
         box = queue.Queue(maxsize=400)
@@ -674,11 +680,14 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
         def stream():
             try:
                 yield "retry: 2000\n\n"
-                while True:
+                while not space.hub.closing:
                     try:
-                        yield f"data: {json.dumps(box.get(timeout=10))}\n\n"
+                        event = box.get(timeout=10)
                     except queue.Empty:
                         yield ": keep-alive\n\n"
+                        continue
+                    if event["type"] != "closing":      # only for this loop; the page has no use for it
+                        yield f"data: {json.dumps(event)}\n\n"
             finally:
                 space.hub.unsubscribe(box)
 

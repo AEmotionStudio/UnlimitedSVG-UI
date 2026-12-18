@@ -295,12 +295,28 @@ def _port_free(port):
             return False
 
 
+def _run_server(app, port):
+    """Run the web server until it is told to stop, without waiting on pages left open in a browser."""
+    import uvicorn
+
+    class Server(uvicorn.Server):
+        async def shutdown(self, sockets=None):
+            app.state.workspace.hub.close()
+            await super().shutdown(sockets)
+
+    # The limit is for anything else still open, such as an MCP client's connection.
+    server = Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None,
+                                   timeout_graceful_shutdown=5))
+    with contextlib.suppress(KeyboardInterrupt):
+        server.run()
+    return 0 if server.started else 1
+
+
 def cmd_serve(args):
     import logging
     import shutil
     import tempfile
 
-    import uvicorn
     from rich.console import Console
     from rich.logging import RichHandler
 
@@ -369,10 +385,9 @@ def cmd_serve(args):
     monitor = TerminalMonitor(app.state.workspace, console, url, log_path=log, live=not (args.quiet or args.plain))
     monitor.start()
     try:
-        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", log_config=None)
+        return _run_server(app, args.port)
     finally:
         monitor.stop()
-    return 0
 
 
 def _short(path):
