@@ -7,6 +7,21 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Write as text.** Text the model drew as shapes, such as a large number,
+  can be written as real text with the image's words: in the ink's colour,
+  bold when the ink is, measured and fitted to the letters' box, in place of
+  the shapes of that colour inside it. In the text list, and as
+  `write_as_text` for the assistant and MCP clients. Adding text takes a
+  `length` and a `weight` too.
+- **Use the image's wording everywhere.** With two or more texts that can be
+  reworded in one step, one button rewords them all, as one undo step. It
+  never deletes text.
+- **The text check on the command line.** `convert` and `batch` read the
+  image's text and print each difference as a TEXT line, with a warning and
+  `text_issues` in JSON and in `usvg-report.json`; `--no-text-check` skips
+  it. `usvg check IMAGE SVG` compares any SVG with its image, picture and
+  text, without the model, and exits with 1 when something differs.
+
 - **Merge similar colours.** The Colours tab can merge colours that look the
   same, the model's five versions of one yellow for instance, into the most
   used of each group, in one undo step. Three strengths, measured in OKLab;
@@ -49,7 +64,9 @@ been released, so entries are grouped by the day the work was pushed.
   starts, less 600 MB, up to 80%. `USVG_GPU_SHARE` still fixes the share.
   With less than about 9.3 GB free, `usvg engine` says so plainly instead of
   vLLM's message about its token cache, and the workspace asks for that much,
-  not 9 GB, which was too little for a full answer.
+  not 9 GB, which was too little for a full answer. With 2 GB in use
+  elsewhere it took 76% of the card and ran an attempt that looped to the
+  full answer length without running out.
 
 ### Changed
 

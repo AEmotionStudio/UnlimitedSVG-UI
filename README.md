@@ -142,6 +142,7 @@ Then convert from another terminal:
 .venv/bin/usvg convert logo.png                    # writes logo.svg beside it
 .venv/bin/usvg convert logo.png -o out.svg --png 2048 --diff
 .venv/bin/usvg batch screenshots/ -o svg/ -r       # a folder; writes usvg-report.json
+.venv/bin/usvg check logo.png logo.svg             # compare any SVG with its image; no model needed
 .venv/bin/usvg serve                               # web page at http://127.0.0.1:8765
 ```
 
@@ -349,6 +350,7 @@ while it works, so it could not hand it to the conversion model and wait.
 | `--diff` | Also write `NAME.diff.png`, marking where the SVG differs from the image |
 | `--retries N` | Extra attempts after a bad first one (default 2) |
 | `--no-clean` | Keep the model's output as written |
+| `--no-text-check` | Do not read the image's text and compare it with the SVG's |
 | `--json` | Print the result as JSON |
 | `--force` | Replace an existing output file |
 
@@ -374,21 +376,32 @@ images whose output exists unless you pass `--overwrite`.
 ## Check the result
 
 The tool reports a similarity score and warns when areas differ from the
-image. In the workspace it also reads the image's text with an OCR model
-(RapidOCR, on the CPU, installed with usvg) and compares it with the SVG's
-text. A number with the right shape but the wrong digits passes the picture
+image. It also reads the image's text with an OCR model (RapidOCR, on the
+CPU, installed with usvg) and compares it with the SVG's text. A number with the right shape but the wrong digits passes the picture
 check, so this is what catches "2,447" written as "2-47". Each place where the
-two disagree is listed under the canvas and outlined in amber:
+two disagree is listed under the canvas and outlined in amber, and printed as
+a TEXT line by `convert`, `batch` and `check`:
 
 | Problem | What you can do |
 | --- | --- |
-| The SVG's text says something else | Use the image's wording with one click (when the text is a single element), redraw the area, or show it |
-| The image's text is not text in the SVG | Redraw the area. A logo drawn as shapes is reported too and is usually fine |
+| The SVG's text says something else | Use the image's wording with one click (when the text is a single element), redraw the area, or show it. With two or more, "Use the image's wording in all N places" does them in one step |
+| The image's text is not text in the SVG | Write it as text: the image's words go in its place, in the ink's colour and weight, fitted to the letters, and shapes in that colour inside the letters' box are removed. Or redraw the area. A logo drawn as shapes is reported too and is usually fine as it is |
 | The SVG has text the image does not | Delete it, or redraw the area |
 
 The image's text is read once per conversion, in a second or two, and kept
 with it. "Check against the image" compares the text again after edits. MCP
-clients get the same report from `check_against_image`.
+clients get the same report from `check_against_image`, and fix it with
+`set_text` and `write_as_text`.
+
+Written text uses a plain sans-serif font, so a display face comes out
+plainer than in the image; the words, size, weight and place match. "Use the
+image's wording everywhere" never deletes text, since the OCR can miss small
+text that is really there.
+
+On the command line the text check adds a second or two per image; skip it
+with `--no-text-check`. `usvg check IMAGE SVG` compares any SVG with its
+image, picture and text, and exits with 1 when something differs, for use in
+scripts.
 
 It does not catch everything:
 

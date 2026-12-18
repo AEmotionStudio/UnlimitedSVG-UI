@@ -79,6 +79,16 @@ function textIssue(meta, issue) {
       }
     },
   }, "Delete"));
+  if (issue.write) actions.push(el("button", {
+    type: "button", title: "Put text with the image's words in place of the shapes drawing them",
+    onclick: async () => {
+      const removed = issue.write.length - 1;
+      if (await edit(issue.write, "Write text")) {
+        notice(`Wrote “${issue.image}” as text` + (removed ? `, in place of ${plural(removed, "shape", "shapes")}` : ""));
+        attempt(() => api.check(meta.id));
+      }
+    },
+  }, "Write as text"));
   actions.push(el("button", {
     type: "button", title: "Have the model draw this part again from a larger crop of the image",
     onclick: async () => { if (await attempt(() => api.redraw(meta.id, paddedArea(issue.area)))) notice("Redrawing that text"); },
@@ -107,6 +117,9 @@ function render() {
                                 ...(hasResult ? meta.notes.map(text => [text, ""]) : [])];
   $("messages").replaceChildren(...messages.map(([text, kind]) => el("li", { class: kind }, text[0].toUpperCase() + text.slice(1))));
   $("text-issues").replaceChildren(...(busy || !hasResult ? [] : (meta.text_issues || []).map(issue => textIssue(meta, issue))));
+  const rewordable = busy || !hasResult ? [] : (meta.text_issues || []).filter(issue => issue.fix);
+  $("text-box").hidden = rewordable.length < 2;
+  $("fix-all-text").textContent = `Use the image's wording in all ${rewordable.length} places`;
 
   $("cancel").hidden = !busy || meta.state === "finishing";
   $("retry-box").hidden = busy;
@@ -122,6 +135,15 @@ function render() {
 export function initStrip() {
   on("job", render);
   on("live", () => { const meta = selectedMeta(); if (meta && meta.state === "running" && !ticker) render(); });
+  $("fix-all-text").onclick = async () => {
+    const meta = selectedMeta();
+    const rewordable = meta ? (meta.text_issues || []).filter(issue => issue.fix) : [];
+    if (!rewordable.length) return;
+    if (await edit(rewordable.map(issue => ({ op: "set_text", uid: issue.fix, text: issue.image })), "Fix text")) {
+      notice(`Changed ${plural(rewordable.length, "text", "texts")} to the image's wording. Undo takes it back.`);
+      attempt(() => api.check(meta.id));
+    }
+  };
   $("cancel").onclick = async () => { const meta = selectedMeta(); if (meta && await attempt(() => api.cancel(meta.id))) notice("Cancelling"); };
   $("redraw-flagged").onclick = async () => {
     const meta = selectedMeta();

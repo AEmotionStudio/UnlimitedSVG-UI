@@ -1,12 +1,17 @@
 """Tests for checking the SVG's text against the text in the image."""
 
+import re
 from pathlib import Path
 
+import pytest
 from PIL import Image
+from fastapi.testclient import TestClient
 
-from usvg import textcheck
-from usvg.ops import Document
+from usvg import geometry, textcheck, textfix, tools
+from usvg.ops import Document, OperationError
+from usvg.store import Store
 from usvg.textcheck import Line
+from usvg.web import app as web
 from test_workspace import ScriptedEngine, _client, _upload, _wait
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -79,3 +84,87 @@ def test_the_workspace_reports_text_issues_and_one_click_fixes_them(tmp_path):
     client.post(f"/api/jobs/{job}/ops", json={"ops": [{"op": "set_text", "uid": issue["fix"], "text": issue["image"]}]})
     assert client.post(f"/api/jobs/{job}/check").json()["text_issues"] == []
     assert (tmp_path / "history" / job / "ocr.json").exists()          # read once, kept with the job
+
+
+# --- writing text drawn as shapes as text ------------------------------------------
+
+LABEL = re.search(r"<text[^>]*>Load image</text>", FLOWCHART).group(0)
+# The label drawn as a dark bar in the text's colour, as a model drawing letters as outlines might.
+AS_SHAPES = FLOWCHART.replace(LABEL, '<rect x="426" y="276" width="172" height="31" fill="#0b1d25"/>')
+
+
+def test_the_ink_gives_the_colour_and_box_of_the_letters():
+    picture = Image.new("RGB", (200, 100), "white")
+    picture.paste((20, 30, 200), (50, 40, 150, 60))
+    colour, bold, box = textfix.ink(picture, (0.1, 0.2, 0.8, 0.6))
+    assert colour == "#141ec8" and bold
+    assert [round(value, 3) for value in box] == [0.25, 0.4, 0.5, 0.2]
+
+
+def test_text_drawn_as_shapes_is_written_as_text_in_their_place():
+    document = Document(AS_SHAPES)
+    issue, = textcheck.check(document, textcheck.read_image(IMAGE))
+    assert issue.kind == "missing" and issue.image == "Load image"
+    add, *removed = textfix.write_ops(document, IMAGE, issue.image, issue.area)
+    assert add["op"] == "add" and add["text"] == "Load image" and add["fill"].startswith("#")
+    document.apply([add, *removed])
+    # The bar went (it is in the ink's colour); the box around the label, in another colour, stayed.
+    svg = document.to_svg(export=True)
+    assert len(removed) == 1 and 'fill="#0b1d25"/>' not in svg and "M370 240H654" in svg
+    # The new text sits over the image's letters, so the check now finds nothing.
+    assert textcheck.check(document, textcheck.read_image(IMAGE)) == []
+    x, y, width, height = geometry.boxes(document, [document.created[-1]])[document.created[-1]]
+    assert abs(x + width / 2 - 512) < 12 and abs(y + height / 2 - 291) < 12
+
+
+def test_the_workspace_offers_to_write_the_text_and_the_tool_does(tmp_path):
+    application = web.create_app("http://engine.invalid/v1", store=Store(tmp_path / "history"),
+                                 make_engine=lambda: ScriptedEngine(AS_SHAPES))
+    client = TestClient(application)
+    job, = _upload(client, "flow.png")
+    issue, = _wait(client, job)["text_issues"]
+    assert issue["kind"] == "missing" and issue["write"] and issue["fix"] is None
+    session = tools.Session(application.state.workspace, job)
+    assert "write_as_text, words “Load image”" in tools.call(session, "check_against_image", {})
+    said = tools.call(session, "write_as_text", {"words": "load  image"})
+    assert said.startswith("Wrote “Load image” as text, in place of 1 shape"), said
+    assert client.get(f"/api/jobs/{job}").json()["meta"]["text_issues"] == []
+    assert tools.call(session, "write_as_text", {"words": "Nothing"}).startswith("Error: No text")
+
+
+def test_added_text_can_be_stretched_and_made_bold():
+    document = Document(FLOWCHART)
+    document.apply([{"op": "add", "shape": "text", "x": 10, "y": 50, "text": "Hi", "length": 80, "weight": "bold"}])
+    svg = document.to_svg(export=True)
+    assert 'textLength="80"' in svg and 'lengthAdjust="spacingAndGlyphs"' in svg and 'font-weight="bold"' in svg
+    for bad in ({"length": 0}, {"weight": "heavy"}):
+        with pytest.raises(OperationError):
+            document.apply([{"op": "add", "shape": "text", "x": 0, "y": 0, "text": "x", **bad}])
+
+
+# --- on the command line -------------------------------------------------------------
+
+def test_the_check_command_reports_picture_and_text(tmp_path, capsys):
+    from usvg import cli
+    good, bad = tmp_path / "good.svg", tmp_path / "bad.svg"
+    good.write_text(FLOWCHART)
+    bad.write_text(DAMAGED)
+    image = str(FIXTURES / "flowchart.png")
+    assert cli.main(["check", image, str(good)]) == 0
+    assert "The picture and the text match the image." in capsys.readouterr().out
+    assert cli.main(["check", image, str(bad)]) == 1
+    assert "TEXT: The image says “Load image” where the SVG says “Lood imoge”." in capsys.readouterr().out
+    assert cli.main(["check", image, str(bad), "--json", "--no-text-check"]) == 0
+    assert '"text_issues": null' in capsys.readouterr().out
+
+
+def test_convert_runs_the_text_check_unless_told_not_to(tmp_path, capsys, monkeypatch):
+    from usvg import cli
+    monkeypatch.setattr(cli, "_engine", lambda args: ScriptedEngine(DAMAGED))
+    source = tmp_path / "flow.png"
+    source.write_bytes((FIXTURES / "flowchart.png").read_bytes())
+    assert cli.main(["convert", str(source)]) == 0
+    out = capsys.readouterr().out
+    assert "WARNING: The text differs from the image in 1 place; see TEXT." in out and "TEXT: The image says" in out
+    assert cli.main(["convert", str(source), "--force", "--no-text-check", "--json"]) == 0
+    assert '"text_issues": null' in capsys.readouterr().out

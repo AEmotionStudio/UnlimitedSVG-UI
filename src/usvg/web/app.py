@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from .. import agent, palette, region, textcheck, tools
+from .. import agent, palette, region, textcheck, textfix, tools
 from ..clean import clean as clean_svg
 from ..convert import TEMPERATURES, acceptable, pick_best, rank, run_attempt, warnings_for
 from ..engine import Engine, EngineError
@@ -360,13 +360,21 @@ class Workspace:
         except Exception as error:          # no OCR engine, or it failed: the picture check still stands
             log.warning("text check skipped: %s", error)
             return None
-        issues = []
+        issues, image = [], None
         for issue in textcheck.check(document, lines):
             item = issue.summary()
             item["sentence"] = issue.sentence()
             # One plain text element saying the wrong thing can be fixed by rewording it.
             only = issue.uids[0] if len(issue.uids) == 1 else None
             item["fix"] = only if issue.kind == "different" and only and len(document.find(only)) == 0 else None
+            # Text drawn as shapes can be written as text in their place.
+            item["write"] = None
+            if issue.kind == "missing":
+                image = image or self.store.image(job_id)
+                try:
+                    item["write"] = textfix.write_ops(document, image, issue.image, issue.area)
+                except Exception as error:      # a fix that cannot be worked out leaves the issue as it was
+                    log.warning("could not fit text: %s", error)
             issues.append(item)
         return issues
 

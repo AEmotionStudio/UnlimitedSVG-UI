@@ -2,6 +2,7 @@
 
     usvg convert logo.png                 writes logo.svg next to the image
     usvg batch screenshots/ -o vectors/   converts a folder
+    usvg check logo.png logo.svg          compares an SVG with its image, picture and text
     usvg serve                            local web page with live preview
     usvg engine                           starts the model server
 """
@@ -14,7 +15,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .convert import TEMPERATURES, convert
+from .convert import TEMPERATURES, convert, warnings_for
 from .engine import DEFAULT_URL, Engine, EngineError
 from .paths import ROOT, engine_log
 from .score import render_png
@@ -50,6 +51,29 @@ def _describe(result):
     return "\n".join(lines)
 
 
+def _text_issues(svg_text, image):
+    """Where the SVG's text disagrees with the image's, as sentences; None if the text could not be read."""
+    try:
+        from .ops import Document
+        from .textcheck import check, read_image
+        return [issue.sentence() for issue in check(Document(svg_text), read_image(image))]
+    except Exception as error:          # no OCR, or it failed: the picture check still stands
+        print(f"  (text check skipped: {error})", file=sys.stderr)
+        return None
+
+
+def _add_text_check(result, source, args):
+    """Run the text check on a finished conversion and add what it finds to the result's warnings."""
+    if args.no_text_check or not result.ok:
+        return None
+    from .prepare import load
+    issues = _text_issues(result.svg, load(source))
+    if issues:
+        result.warnings.append(f"The text differs from the image in {len(issues)} "
+                               f"{'place' if len(issues) == 1 else 'places'}; see TEXT.")
+    return issues
+
+
 def _write_outputs(result, svg_path, png_width=None, diff=False):
     svg_path.parent.mkdir(parents=True, exist_ok=True)
     svg_path.write_text(result.svg, encoding="utf-8")
@@ -78,8 +102,10 @@ def cmd_convert(args):
         result = convert(source, engine, temperatures=_temperatures(args), clean=not args.no_clean)
     except EngineError as error:
         sys.exit(str(error))
+    issues = _add_text_check(result, source, args)
     if args.json:
-        print(json.dumps({"image": str(source), "output": str(target) if result.ok else None, **result.summary()}))
+        print(json.dumps({"image": str(source), "output": str(target) if result.ok else None, **result.summary(),
+                          "text_issues": issues}))
     if not result.ok:
         if not args.json:
             print(f"{source}: failed\n{_describe(result)}", file=sys.stderr)
@@ -87,6 +113,8 @@ def cmd_convert(args):
     written = _write_outputs(result, target, args.png, args.diff)
     if not args.json:
         print(f"{source} -> {', '.join(str(path) for path in written)}\n{_describe(result)}")
+        for issue in issues or []:
+            print(f"  TEXT: {issue}")
     return 0
 
 
@@ -116,7 +144,8 @@ def cmd_batch(args):
             result = convert(source, engine, temperatures=_temperatures(args), clean=not args.no_clean)
         except EngineError as error:
             sys.exit(str(error))
-        row = {"image": str(source.relative_to(source_dir)), "output": None, **result.summary()}
+        issues = _add_text_check(result, source, args)
+        row = {"image": str(source.relative_to(source_dir)), "output": None, **result.summary(), "text_issues": issues}
         if result.ok:
             _write_outputs(result, target, args.png, args.diff)
             row["output"] = str(target.relative_to(out_dir))
@@ -133,6 +162,44 @@ def cmd_batch(args):
     print(f"\n{len(rows) - failed} converted, {flagged} to check, {failed} failed. "
           f"Details in {out_dir / 'usvg-report.json'}")
     return 1 if failed else 0
+
+
+def cmd_check(args):
+    from PIL import UnidentifiedImageError
+    from .prepare import load
+    from .score import compare
+    image_path, svg_path = Path(args.image), Path(args.svg)
+    for path in (image_path, svg_path):
+        if not path.is_file():
+            sys.exit(f"No such file: {path}")
+    try:
+        image = load(image_path)
+    except (UnidentifiedImageError, OSError) as error:
+        sys.exit(f"{image_path} is not an image usvg can read: {error}")
+    svg_text = svg_path.read_text(encoding="utf-8")
+    try:
+        score = compare(svg_text, image)
+    except Exception as error:
+        sys.exit(f"{svg_path} could not be drawn: {error}")
+    warnings = warnings_for("ok", score.ssim, len(score.flagged))
+    issues = None if args.no_text_check else _text_issues(svg_text, image)
+    if args.json:
+        print(json.dumps({"image": str(image_path), "svg": str(svg_path), "ssim": score.ssim,
+                          "flagged_cells": score.flagged, "warnings": warnings, "text_issues": issues}))
+    else:
+        print(f"{svg_path} against {image_path}: similarity {score.ssim:.2f}")
+        lines = [f"  WARNING: {warning}" for warning in warnings] + [f"  TEXT: {issue}" for issue in issues or []]
+        if issues == [] and not warnings:
+            lines.append("  The picture and the text match the image.")
+        elif issues == []:
+            lines.append("  The text matches the image.")
+        print("\n".join(lines))
+    if args.diff and score.difference:
+        diff_path = svg_path.with_name(svg_path.stem + ".diff.png")
+        score.difference.save(diff_path)
+        if not args.json:
+            print(f"  differences drawn in {diff_path}")
+    return 1 if warnings or issues else 0
 
 
 def _port_free(port):
@@ -254,6 +321,8 @@ def main(argv=None):
         sub.add_argument("--png", type=int, metavar="WIDTH", help="also write NAME.render.png at this width")
         sub.add_argument("--diff", action="store_true",
                          help="also write NAME.diff.png with differences from the input tinted red")
+        sub.add_argument("--no-text-check", action="store_true",
+                         help="skip reading the image's text and comparing it with the SVG's")
 
     one = commands.add_parser("convert", help="convert one image")
     one.add_argument("image")
@@ -270,6 +339,14 @@ def main(argv=None):
     many.add_argument("--overwrite", action="store_true", help="redo images whose SVG already exists")
     conversion_options(many)
     many.set_defaults(run=cmd_batch)
+
+    check = commands.add_parser("check", help="compare an SVG with its image: picture and text")
+    check.add_argument("image")
+    check.add_argument("svg")
+    check.add_argument("--json", action="store_true", help="print a machine-readable result")
+    check.add_argument("--diff", action="store_true", help="also write NAME.diff.png next to the SVG")
+    check.add_argument("--no-text-check", action="store_true", help="compare the picture only")
+    check.set_defaults(run=cmd_check)
 
     serve = commands.add_parser("serve", help="open the local web page with live preview")
     serve.add_argument("--port", type=int, default=8765)

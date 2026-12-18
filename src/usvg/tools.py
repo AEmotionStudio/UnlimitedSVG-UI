@@ -447,9 +447,28 @@ def _text_report(session, meta):
     x0, y0, width, height = geometry.sheet(session.document())
     def where(area):
         return f"(x {_show_number(round(x0 + area[0] * width))}, y {_show_number(round(y0 + area[1] * height))})"
-    lines = [f"{issue['sentence']} {where(issue['area'])}" + (f" Fix with set_text on {issue['fix']}." if issue.get("fix") else "")
-             for issue in issues[:12]]
+    def fix(issue):
+        if issue.get("fix"):
+            return f" Fix with set_text on {issue['fix']}."
+        if issue.get("write"):
+            return f" Fix with write_as_text, words “{issue['image']}”."
+        return ""
+    lines = [f"{issue['sentence']} {where(issue['area'])}{fix(issue)}" for issue in issues[:12]]
     return " Text that differs from the image: " + " ".join(lines)
+
+
+def write_as_text(session, words):
+    meta = session.space.store.meta(session.job_id)
+    wanted = " ".join(str(words).split()).casefold()
+    issue = next((issue for issue in meta.get("text_issues") or []
+                  if issue.get("write") and " ".join(issue["image"].split()).casefold() == wanted), None)
+    if issue is None:
+        raise ToolError(f"No text “{words}” is waiting to be written; run check_against_image and use the words it gives.")
+    removed = len(issue["write"]) - 1
+    session.change(issue["write"], "Write text")
+    session.space.check(session.job_id)
+    return (f"Wrote “{issue['image']}” as text" + (f", in place of {removed} {'shape' if removed == 1 else 'shapes'}" if removed else "")
+            + ". It uses a plain sans-serif font, sized and placed over the image's letters.")
 
 
 def check_against_image(session):
@@ -584,6 +603,10 @@ TOOLS = [
                        "description": "How alike colours must be: slight merges only near-identical ones, strong merges "
                                       "colours that are clearly alike. Default some."}},
          (), edits=True),
+    Tool("write_as_text", "Write text that check_against_image found drawn as shapes, or missing, as real text "
+         "with the image's words, in place of those shapes.", write_as_text,
+         {"words": {"type": "string", "description": "The words, as check_against_image gives them."}},
+         ("words",), edits=True),
     Tool("set_text", "Change the wording of a text element.", _simple("set_text", "Reworded"),
          {"element": _ELEMENT, "text": {"type": "string", "description": "The new wording."}}, ("element", "text"), edits=True),
     Tool("rename", "Give an element a new name.", rename,

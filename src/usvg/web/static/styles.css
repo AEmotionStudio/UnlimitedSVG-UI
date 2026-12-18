@@ -186,6 +186,8 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 .messages:empty { display: none; }
 .messages li { padding-left: .6rem; border-left: 3px solid var(--rule); font-size: .93rem; max-width: 70ch; }
 .messages li.warning { border-color: var(--flag); }
+.text-box { flex: 0 0 100%; }
+.text-box[hidden] { display: none; }
 .text-issues { flex: 0 0 100%; display: flex; flex-direction: column; gap: .3rem; }
 .text-issues:empty { display: none; }
 .text-issues li { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem; padding-left: .6rem; border-left: 3px solid var(--amber); font-size: .93rem; }

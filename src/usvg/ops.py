@@ -465,11 +465,12 @@ class Document:
         return undo
 
     def op_add(self, shape, x=0, y=0, width=None, height=None, x2=None, y2=None, text=None, size=None,
-               fill=None, stroke=None, stroke_width=None, name=None, parent=None):
+               fill=None, stroke=None, stroke_width=None, name=None, parent=None, length=None, weight=None):
         """Add a rectangle, ellipse, line or piece of text, drawn over what is already there.
 
         A rectangle or ellipse fills the box (x, y, width, height). A line runs from (x, y) to
-        (x2, y2). Text starts at x with its baseline at y, `size` units tall.
+        (x2, y2). Text starts at x with its baseline at y, `size` units tall; given a length, it is
+        stretched or squeezed to exactly that width, and weight is normal or bold.
         """
         if shape not in SHAPES:
             raise OperationError(f"A shape to add is one of: {', '.join(SHAPES)}.")
@@ -508,6 +509,15 @@ class Document:
             if size <= 0:
                 raise OperationError("The text size must be more than 0.")
             tag, attributes = "text", {"x": x, "y": y, "font-size": size, "font-family": "sans-serif"}
+            if length is not None:
+                length, = _finite(length)
+                if length <= 0:
+                    raise OperationError("A text length must be more than 0.")
+                attributes.update({"textLength": length, "lengthAdjust": "spacingAndGlyphs"})
+            if weight is not None:
+                if weight not in ("normal", "bold"):
+                    raise OperationError("A text weight is normal or bold.")
+                attributes["font-weight"] = weight
             attributes["fill"] = _check_colour(fill if fill is not None else "#000000")
         if stroke is not None:
             attributes["stroke"] = _check_colour(stroke)
