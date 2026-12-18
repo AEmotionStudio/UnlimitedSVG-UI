@@ -9,6 +9,7 @@ import { initInspector } from "./inspector.js";
 import { initRail } from "./rail.js";
 import { initStrip } from "./strip.js";
 import { initEditor } from "./editor.js";
+import { initPen } from "./pen.js";
 import { initPoints } from "./points.js";
 import { initAssistant } from "./assistant.js";
 
@@ -274,6 +275,7 @@ initInspector();
 initRail();
 initStrip();
 initEditor();
+initPen();              // before the points, so the pen gets the pointer first
 initPoints();
 initAssistant();
 on("doc", () => {

@@ -441,6 +441,12 @@ def set_path(session, element, d):
     return f"Reshaped {label}. Now: {_show_box(geometry.box(session.document(), uid))}."
 
 
+def draw_path(session, d, **arguments):
+    described = session.change([{"op": "add", "shape": "path", "d": d, **arguments}], "Drew a path")
+    uid = described["created"][0]
+    return f"Drew a path, uid {uid}, {_show_box(geometry.box(session.document(), uid))}. It is drawn over everything else."
+
+
 def undo(session):
     if session.own_undo_only and session.steps < 1:
         raise ToolError("You have made no changes in this request, so there is nothing of yours to undo.")
@@ -722,6 +728,11 @@ TOOLS = [
          "place in the stack stay. A rectangle or circle becomes a path.", set_path,
          {"element": _ELEMENT, "d": {"type": "string", "description": "SVG path data, starting with M. Any path command may be used."}},
          ("element", "d"), edits=True, mcp_only=True),
+    Tool("draw_path", "Draw a new shape from SVG path data, in sheet units. Give a fill for a shape, or a stroke and "
+         "stroke_width for a line.", draw_path,
+         {"d": {"type": "string", "description": "SVG path data, starting with M. Any path command may be used."},
+          "fill": _COLOUR, "stroke": _COLOUR, "stroke_width": _number("Line thickness in sheet units."),
+          "name": {"type": "string", "description": "Optional name for the new element."}}, ("d",), edits=True, mcp_only=True),
     Tool("list_documents", "List the documents in the workspace with their ids.", list_documents,
          needs_document=False, mcp_only=True),
     Tool("convert_image", "Convert an image file on this computer to an SVG document. Takes up to a few minutes.",

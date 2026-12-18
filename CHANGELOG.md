@@ -7,6 +7,10 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **A pen.** Draw closed shapes and open lines on the canvas: click for
+  corners, drag for curves. The result is an ordinary path whose points can
+  be edited. MCP clients get `draw_path`, and `add` takes `shape: "path"`
+  with path data in `d`.
 - **Edit points.** Select a shape and press Edit points, or double-click it,
   to move, add and remove its points and bend its curves on the canvas.
   Corner and Smooth change how the line passes a point. Rectangles, circles

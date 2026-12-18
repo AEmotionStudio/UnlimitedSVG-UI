@@ -12,6 +12,7 @@ import { $, el } from "./util.js";
 import { state, on, emit, selectedMeta, isBusy, canEdit } from "./state.js";
 import { selectElement, hoverElement, attempt, notice } from "./main.js";
 import { drawPoints } from "./points.js";
+import { drawPen, stopPen } from "./pen.js";
 import { beginMove, beginHandle, dragTransform, endTransform } from "./editor.js";
 
 const SHEET = 800;         // width of a sheet in world units
@@ -159,7 +160,7 @@ export function setPicking(on) {
   stage.classList.toggle("picking", picking);
   $("redraw").setAttribute("aria-pressed", String(picking));
   $("pick").hidden = true;
-  if (picking) { selectElement(null); notice("Drag over the area to redraw, or click a red outline. Esc stops."); }
+  if (picking) { stopPen(); selectElement(null); notice("Drag over the area to redraw, or click a red outline. Esc stops."); }
 }
 
 async function redrawArea(area) {
@@ -284,7 +285,7 @@ export function placeBoxes() {
   const chosen = state.uids.filter(uid => uid !== rootUid);
   $("select-box").classList.toggle("editable", canEdit());
   $("overlay").replaceChildren();
-  if (!holder.hidden) drawPoints();
+  if (!holder.hidden) { drawPoints(); drawPen(); }
   placeBox($("select-box"), state.points ? [] : chosen);       // points take the place of the box
   placeBox($("hover-box"), state.hoverUid && state.hoverUid !== rootUid && !chosen.includes(state.hoverUid) ? [state.hoverUid] : []);
 }

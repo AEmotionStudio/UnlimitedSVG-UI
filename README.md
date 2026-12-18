@@ -300,7 +300,14 @@ too.
 A rectangle, circle or other basic shape becomes a path the first time you
 move one of its points.
 
-There is no pen tool and no combining of shapes.
+**Draw with the pen.** Press Pen (or P), then click on the sheet to place
+corners, or press and drag to place a point the line curves through. Shift
+keeps to level, upright and 45° steps, Backspace takes back the last point,
+and holding Space pans. Click the first point to close the shape and fill it;
+press Enter or double-click to end an open line instead. Esc stops without
+drawing anything. The result is one undo step, and its points can be edited.
+
+There is no combining of shapes.
 
 **Ask the assistant.** The Assistant tab hands the editor to a language model
 running on your computer through [Ollama](https://ollama.com). Type what you
@@ -394,11 +401,11 @@ The server answers only requests from this computer.
 | Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `merge_similar_colours`, `set_text`, `rename` |
 | Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
 | Add and remove | `add`, `delete`, `hide`, `show` |
-| Form | `get_path`, `set_path`: a shape's form as path data |
+| Form | `get_path`, `set_path`: a shape's form as path data; `draw_path`: a new shape from path data |
 | History and files | `undo`, `redo`, `convert_image`, `draw_image`, `export_svg`, `save_as` |
 | Redraw | `redraw_area`: an area given in sheet units, or every flagged area |
 
-`get_path` and `set_path` are for MCP clients only: small local models do not
+`get_path`, `set_path` and `draw_path` are for MCP clients only: small local models do not
 write path data reliably.
 
 `redraw_area` is for MCP clients only. The assistant holds the graphics card

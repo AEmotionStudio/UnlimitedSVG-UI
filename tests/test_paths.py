@@ -135,3 +135,25 @@ def test_an_mcp_client_can_read_and_change_a_form(session):  # noqa: F811
     assert tools.call(session, "get_path", {"element": "title"}).startswith("Error:")
     offered = [tool.name for tool in tools.TOOLS if not tool.mcp_only]
     assert "set_path" not in offered and "get_path" not in offered   # local models do not write path data reliably
+
+
+def test_a_path_can_be_added_and_undone():
+    document, history = ops.Document(SHAPES), ops.History()
+    original = document.to_svg()
+    history.apply(document, [{"op": "add", "shape": "path", "d": "M100 500C100 400 300 400 300 500Z", "fill": "#ff0000"},
+                             {"op": "add", "shape": "path", "d": "M10 10L90 90", "stroke": "#00ff00", "stroke_width": 4}], "Draw")
+    line = document.find(document.created[1])
+    assert line.get("fill") == "none" and line.get("stroke-width") == "4"      # a line is not filled unless asked
+    for bad in ({}, {"d": "M1 1"}, {"d": "M0 0H9", "fill": "url(http://x)"}):
+        with pytest.raises(ops.OperationError):
+            document.apply([{"op": "add", "shape": "path", **bad}])
+    history.undo(document)
+    assert document.to_svg() == original
+
+
+def test_an_mcp_client_can_draw_a_path(session):  # noqa: F811
+    said = tools.call(session, "draw_path", {"d": "M100 500H300V600Z", "fill": "#ff0000", "name": "flag"})
+    assert said.startswith("Drew a path") and "box x=100 y=500" in said
+    assert tools.call(session, "draw_path", {"d": "M1"}).startswith("Error:")
+    assert tools.BY_NAME["draw_path"].mcp_only
+    assert "path" not in tools.BY_NAME["add"].properties["shape"]["enum"]

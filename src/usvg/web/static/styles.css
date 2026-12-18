@@ -143,7 +143,7 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 .pick.working span { position: absolute; left: 0; bottom: 100%; padding: 2px 6px; font-size: 12px; font-weight: 600; color: #fff; background: var(--guide); white-space: nowrap; }
 .stage.picking, .stage.picking .holder svg [data-uid] { cursor: crosshair; }
 .stage.picking .cell { cursor: pointer; }
-#redraw[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+#redraw[aria-pressed="true"], #pen[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 .cell { position: absolute; padding: 0; border: calc(2px * var(--inv, 1)) solid var(--flag); border-radius: 0; background: color-mix(in srgb, var(--flag) 7%, transparent); pointer-events: auto; cursor: zoom-in; }
 .cell:hover { background: color-mix(in srgb, var(--flag) 20%, transparent); border-color: var(--flag); }
 .chip { position: absolute; bottom: 100%; right: 0; padding-bottom: 5px; font-size: 13px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; transform: scale(var(--inv, 1)); transform-origin: 100% 100%; }
@@ -177,10 +177,14 @@ input[type="color"] { width: 1.9rem; height: 1.7rem; padding: 0; border: 1px sol
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 4; }
 .overlay .outline { fill: none; stroke: var(--guide); stroke-width: 1.2; }
 .overlay .reach { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; cursor: copy; }
+.overlay .next { stroke-dasharray: 4 3; }
 .overlay .stem { stroke: var(--guide); stroke-width: 1; }
 .overlay .point { fill: #fff; stroke: var(--guide); stroke-width: 1.3; pointer-events: all; cursor: move; }
 .overlay .point.selected { fill: var(--guide); stroke: #fff; }
 .overlay .knob { fill: #fff; stroke: var(--guide); stroke-width: 1.3; pointer-events: all; cursor: move; }
+.stage.penning, .stage.penning * { cursor: crosshair; }
+.stage.penning.panning, .stage.penning.panning * { cursor: grabbing; }
+.stage.penning .cell, .stage.penning .divider, .stage.penning .overlay * { pointer-events: none; }
 .editbar .points, .editbar.on-points .set { display: none; }
 .editbar.on-points .points { display: flex; }
 
