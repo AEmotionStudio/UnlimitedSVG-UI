@@ -117,6 +117,39 @@ def test_text_drawn_as_shapes_is_written_as_text_in_their_place():
     assert abs(x + width / 2 - 512) < 12 and abs(y + height / 2 - 291) < 12
 
 
+def lettering(*more):
+    """The flowchart with its label drawn as a group of letters, and whatever else is put in that group."""
+    letters = "".join(f'<rect x="{x}" y="278" width="14" height="26"/>' for x in (430, 460, 490))
+    return Document(FLOWCHART.replace(LABEL, f'<g id="label" fill="#0b1d25">{letters}{"".join(more)}</g>'))
+
+
+def rewritten(document):
+    issue, = [issue for issue in textcheck.check(document, textcheck.read_image(IMAGE)) if issue.image == "Load image"]
+    document.apply(textfix.write_ops(document, IMAGE, issue.image, issue.area))
+    return document.to_svg(export=True)
+
+
+def test_misshapen_letters_that_stick_out_of_the_line_go_too():
+    # One letter hangs below the line, one runs past its end as well, and one points at a shape that does not
+    # exist, so it draws nothing.
+    svg = rewritten(lettering('<rect x="520" y="280" width="20" height="42"/>',
+                              '<rect x="588" y="280" width="20" height="42"/>',
+                              '<use href="#letter-d" x="550" y="280"/>'))
+    assert 'id="label"' not in svg and "letter-d" not in svg and ">Load image<" in svg
+
+
+@pytest.mark.parametrize("kept", [
+    '<rect x="520" y="280" width="20" height="42" fill="#d0342c"/>',       # another colour
+    '<rect x="520" y="300" width="20" height="30"/>',                      # mostly on the line below
+    '<rect x="602" y="278" width="26" height="26"/>',                      # an icon beside the text
+    '<rect x="440" y="240" width="140" height="90"/>',                     # far larger than a letter
+])
+def test_other_shapes_grouped_with_the_letters_stay(kept):
+    svg = rewritten(lettering(kept))
+    assert 'id="label"' in svg and kept.split(" height")[0].split("<rect ")[1] in svg
+    assert 'x="430"' not in svg
+
+
 def test_the_workspace_offers_to_write_the_text_and_the_tool_does(tmp_path):
     application = web.create_app("http://engine.invalid/v1", store=Store(tmp_path / "history"),
                                  make_engine=lambda: ScriptedEngine(AS_SHAPES))

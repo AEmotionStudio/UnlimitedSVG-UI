@@ -5,7 +5,8 @@ a handful of paths that look nearly right but cannot be reworded, and often
 say the wrong digits. The text check reports such places as missing text.
 This puts a <text> element with the image's words in their place, fitted to
 the ink in the image: its colour, whether it is bold, and the box the letters
-fill. Shapes lying entirely inside that box, the old outlines, are removed.
+fill. Shapes lying entirely inside that box, the old outlines, are removed,
+and so are misshapen letters grouped with them that stick out of it.
 
 The font is the reader's sans-serif, so a display face comes out plainer than
 in the image; the words, size and place are right and can be edited.
@@ -15,11 +16,15 @@ import numpy as np
 
 from . import geometry, palette, region
 from .ops import UID, Document, _local, normalise_colour
+from .sanitize import XLINK_NS
 
 INK = 0.25           # a pixel this far from the background (0 to 1, per channel) is ink
 BOLD = 0.3           # ink covering more than this share of its own box reads as bold
 PAD = 0.15           # shapes inside the box widened by this share of its height are the old letters
 FITS = 3             # rounds of measuring the new text and moving it onto the ink
+TALL = 2             # a letter that sticks out of the line is at most this many times its height
+ON_LINE = 0.5        # and at least this share of its height lies on the line
+ALONG = 0.25         # with this share of its width, as the last letter can run past the end
 SAME_INK = 0.12      # a shape this close in colour (OKLab) to the ink can be one of the old letters
 
 
@@ -75,9 +80,43 @@ def write_ops(document, image, words, area):
     pad = PAD * ih
     widened = (area[0] - pad, area[1] - pad, area[2] + 2 * pad, area[3] + 2 * pad)
     old = [uid for uid in region.inside(document, region.check_area(widened)) if _letters(document, uid, colour)]
+    old = _with_stragglers(document, old, colour, (left, top - pad * sheet_h, width, height + 2 * pad * sheet_h))
     rounded = {key: round(float(value), 2) if isinstance(value, (float, np.floating)) else value
                for key, value in add.items()}
     return [rounded] + [{"op": "remove", "uid": uid} for uid in old]
+
+
+def _with_stragglers(document, old, colour, line):
+    """`old` plus the misshapen letters grouped with them: the model can draw some letters of a word too
+    large or too low, so they reach out of the line and would be left lying behind the new text.
+    `line` is the line's box in document units."""
+    parents = {child: parent for parent in document.root.iter() for child in parent}
+    ids = {element.get("id") for element in document.root.iter()}
+    going = {document.find(uid) for uid in old}
+    left, top, width, height = line
+
+    def draws_nothing(element):         # it repeats a shape that does not exist
+        target = element.get("href") or element.get(f"{{{XLINK_NS}}}href") or ""
+        return _local(element.tag) == "use" and target[1:] not in ids
+
+    def straggler(element, box):
+        if not box or box[3] > TALL * height or box[2] > TALL * height:
+            return False
+        across = min(left + width, box[0] + box[2]) - max(left, box[0])
+        down = min(top + height, box[1] + box[3]) - max(top, box[1])
+        return across > 0 and down > 0 and across >= ALONG * box[2] and down >= ON_LINE * box[3] \
+            and _letters(document, element.get(UID), colour)
+
+    for group in {parents[element] for element in going if parents[element] is not document.root}:
+        if sum(child in going for child in group) < 2:
+            continue                    # one shape does not make the group lettering
+        rest = [child for child in group if child not in going and _local(child.tag) not in ("g", "text")]
+        found = geometry.boxes(document, [child.get(UID) for child in rest])
+        going.update(child for child in rest if draws_nothing(child) or straggler(child, found[child.get(UID)]))
+        if all(child in going or _local(child.tag) in ("title", "desc") for child in group):
+            going.difference_update(group)
+            going.add(group)
+    return [element.get(UID) for element in document.root.iter() if element in going]
 
 
 def _letters(document, uid, colour):

@@ -20,6 +20,9 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Fixed
 
+- **"Write as text" clears misshapen letters.** Letters the model drew too
+  large or too low reached out of the line and were left lying behind the
+  new text. They now go with the rest of their group.
 - **Stopping works with the page open.** Ctrl+C waited for every open page to
   disconnect, so with a browser tab open the app could hang and keep the
   graphics card. It now ends those connections itself, and gives anything
