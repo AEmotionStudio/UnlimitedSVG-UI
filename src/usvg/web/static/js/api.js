@@ -33,6 +33,8 @@ export const api = {
   redrawFlagged: id => request("POST", `${job(id)}/redraw`, { flagged: true }),
   choose: (id, attempt) => request("POST", `${job(id)}/choose`, { attempt }),
   check: id => request("POST", `${job(id)}/check`),
+  drawState: () => request("GET", "/api/draw"),
+  draw: (prompt, flat) => request("POST", "/api/draw", { prompt, flat }),
   document: id => request("GET", `${job(id)}/document`),
   ops: (id, ops, label) => request("POST", `${job(id)}/ops`, { ops, label }),
   undo: id => request("POST", `${job(id)}/undo`),
@@ -49,8 +51,9 @@ export const api = {
     return response.text();
   },
   url: {
-    input: id => `${job(id)}/input.png`,
-    thumb: id => `${job(id)}/thumb.png`,
+    // A text-to-SVG job's picture replaces a blank one once ComfyUI has drawn it.
+    input: meta => `${job(meta.id)}/input.png${meta.drawing ? "?v=blank" : ""}`,
+    thumb: meta => `${job(meta.id)}/thumb.png${meta.drawing ? "?v=blank" : ""}`,
     attempt: (id, number) => `${job(id)}/attempts/${number}.png`,
     diff: (id, version) => `${job(id)}/diff.png?v=${version}`,
     svg: id => `${job(id)}/result.svg?download_file=true`,

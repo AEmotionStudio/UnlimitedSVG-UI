@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from .. import agent, palette, region, textcheck, textfix, tools
+from .. import agent, comfy, palette, region, textcheck, textfix, tools
 from ..clean import clean as clean_svg
 from ..convert import TEMPERATURES, acceptable, pick_best, rank, run_attempt, warnings_for
 from ..engine import Engine, EngineError
@@ -36,6 +36,8 @@ log = logging.getLogger(__name__)
 
 MAX_UPLOAD = 25 * 2**20
 MAX_FILES = 20            # images accepted in one upload
+MAX_PROMPT = 1000         # characters in a text-to-SVG description
+DRAW_SIZE = 1024          # ComfyUI draws a square this many pixels across, when its workflow asks
 PREVIEW_INTERVAL = 0.12   # seconds between live preview updates
 CODE_TAIL = 6000          # characters of source sent with each preview
 STATIC = Path(__file__).with_name("static")
@@ -105,8 +107,9 @@ class Live:
 
 
 class Workspace:
-    def __init__(self, store, make_engine, card=None, ollama=None):
+    def __init__(self, store, make_engine, card=None, ollama=None, comfyui=None):
         self.store, self.make_engine = store, make_engine
+        self.comfy = comfyui or comfy.ComfyUI()
         self.hub = Hub()
         self.ollama = ollama or agent.Ollama()
         self.card = card or Card(lambda: make_engine().healthy())
@@ -123,7 +126,7 @@ class Workspace:
         for meta in store.list():         # anything left mid-run by a previous process
             if meta["state"] in BUSY:
                 store.update(meta["id"], state="done" if meta["chosen"] is not None else "failed",
-                             message="usvg was stopped before this conversion finished.", redrawing=None, redraw_step=None)
+                             message="usvg was stopped before this conversion finished.", redrawing=None, redraw_step=None, drawing=None)
         threading.Thread(target=self._work, daemon=True, name="usvg-worker").start()
 
     def lock(self, job_id):
@@ -149,34 +152,92 @@ class Workspace:
                     self.cancelled.discard(job_id)
                     meta = self.store.meta(job_id)
                     self.store.update(job_id, state="done" if meta["chosen"] is not None else "cancelled",
-                                      message="Cancelled before it started.", redrawing=None, redraw_step=None)
+                                      message="Cancelled before it started.", redrawing=None, redraw_step=None, drawing=None)
                 else:
                     def waiting(text, job_id=job_id):
                         self.store.update(job_id, message=text)
                         self.announce(job_id)
+                    if kind == "draw":
+                        with self.card.drawing(self.comfy.free, waiting):
+                            drawn = self._draw(job_id, detail)
+                        if not drawn:
+                            continue
                     with self.card.conversion(waiting):       # waits for the assistant, loads the model if needed
                         if kind == "redraw":
                             self._redraw(job_id, detail)
                         else:
-                            self._run(job_id, TEMPERATURES if kind == "convert" else (detail,), retry=kind == "retry")
+                            self._run(job_id, (detail,) if kind == "retry" else TEMPERATURES, retry=kind == "retry")
             except KeyError:
                 pass                      # deleted while waiting
+            except comfy.ComfyError as error:
+                with contextlib.suppress(KeyError):
+                    self.store.update(job_id, state="failed", drawing=None, message=str(error))
             except CardError as error:
                 with contextlib.suppress(KeyError):
                     meta = self.store.meta(job_id)
                     self.store.update(job_id, state="done" if meta["chosen"] is not None else "failed",
-                                      message=str(error), redrawing=None, redraw_step=None)
+                                      message=str(error), redrawing=None, redraw_step=None, drawing=None)
             except Exception as error:    # report anything to the page instead of stopping the worker
                 try:
                     if kind == "redraw":      # the result is still there; only the redraw failed
                         self.store.update(job_id, state="done", redrawing=None, redraw_step=None, message=f"Redrawing failed: {error}")
                     else:
-                        self.store.update(job_id, state="failed", message=f"Conversion failed: {error}")
+                        self.store.update(job_id, state="failed", drawing=None, message=f"Conversion failed: {error}")
                 except KeyError:
                     pass
             finally:
                 self.live.pop(job_id, None)
                 self.announce(job_id)
+
+    def _draw(self, job_id, detail):
+        """Have ComfyUI draw the picture for a text-to-SVG job and put it in as the job's image.
+        Returns False if it was cancelled."""
+        store = self.store
+        store.update(job_id, state="running", message="ComfyUI is drawing the picture.")
+        self.announce(job_id)
+        live = self.live[job_id] = Live(job_id, self.hub, None, quiet=True)
+        picture = self.comfy.draw(comfy.load_workflow(), comfy.describe(detail["prompt"], detail["flat"]),
+                                  width=DRAW_SIZE, height=DRAW_SIZE, should_stop=lambda: live.cancel)
+        self.live.pop(job_id, None)
+        if picture is None:
+            store.update(job_id, state="cancelled", drawing=None, message="Cancelled while ComfyUI was drawing.")
+            return False
+        store.replace_image(job_id, flatten_alpha(picture))
+        store.update(job_id, drawing=None, message=None)
+        return True
+
+    def draw_status(self):
+        """Whether text-to-SVG can be offered: {"configured", "ready", "problem"}. Not configured means no
+        workflow file, and then the page does not offer it at all."""
+        configured = comfy.workflow_path().is_file()
+        try:
+            comfy.load_workflow()
+        except comfy.ComfyError as error:
+            return {"configured": configured, "ready": False, "problem": str(error)}
+        if not self.comfy.healthy():
+            return {"configured": True, "ready": False,
+                    "problem": f"ComfyUI is not answering at {self.comfy.url}. Start it to draw from a description."}
+        return {"configured": True, "ready": True, "problem": None}
+
+    def add_drawing(self, prompt, flat=True):
+        """Queue a text-to-SVG job: ComfyUI draws the picture, then it is converted. Returns its record."""
+        prompt = " ".join(str(prompt or "").split())
+        if not prompt:
+            raise HTTPException(400, "Describe the picture to draw.")
+        if len(prompt) > MAX_PROMPT:
+            raise HTTPException(400, f"Keep the description under {MAX_PROMPT} characters.")
+        if not self.card.can_convert():
+            raise HTTPException(503, "The model server is not running. Start it with: usvg engine")
+        status = self.draw_status()
+        if not status["ready"]:
+            raise HTTPException(503, status["problem"])
+        meta = self.store.create(prompt[:60], Image.new("RGB", (DRAW_SIZE, DRAW_SIZE), "white"))
+        meta = self.store.update(meta["id"], drawing={"prompt": prompt, "flat": bool(flat)})
+        self.tasks.put(("draw", meta["id"], {"prompt": prompt, "flat": bool(flat)}))
+        for removed in self.store.prune(keep={meta["id"]}):
+            self.hub.publish({"type": "deleted", "job": removed})
+        self.announce(meta["id"])
+        return meta
 
     def _run(self, job_id, temperatures, retry):
         store = self.store
@@ -524,11 +585,11 @@ def _read_image(data):
         return None
 
 
-def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None):
+def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None, comfyui=None):
     from .mcp_server import build as build_mcp
 
     make_engine = make_engine or (lambda: Engine(engine_url))
-    space = Workspace(store or Store(), make_engine, card, ollama)
+    space = Workspace(store or Store(), make_engine, card, ollama, comfyui)
     store = space.store
     mcp_server, mcp_routes = build_mcp(space)
 
@@ -624,6 +685,14 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None)
         for meta in added:
             space.announce(meta["id"])
         return {"added": added, "refused": refused}
+
+    @app.get("/api/draw")
+    def draw_state():
+        return space.draw_status()
+
+    @app.post("/api/draw")
+    def draw(payload: dict = Body(...)):
+        return space.add_drawing(payload.get("prompt"), payload.get("flat", True))
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str):

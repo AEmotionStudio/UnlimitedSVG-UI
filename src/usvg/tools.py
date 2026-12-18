@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 
-from . import geometry, palette, region
+from . import comfy, geometry, palette, region
 from .ops import ORDERS, SHAPES, OperationError, normalise_colour
 from .score import GRID
 from .store import BUSY
@@ -528,6 +528,27 @@ def convert_image(session, path):
             + (f" {warnings}" if warnings else ""))
 
 
+def draw_image(session, description, flat="yes"):
+    from fastapi import HTTPException
+    try:
+        meta = session.space.add_drawing(description, flat != "no")
+    except HTTPException as error:
+        raise ToolError(error.detail)
+    deadline = time.monotonic() + CONVERT_WAIT + comfy.WAIT
+    while time.monotonic() < deadline:
+        meta = session.space.meta(meta["id"])
+        if meta["state"] not in BUSY:
+            break
+        time.sleep(0.5)
+    else:
+        return f"Document {meta['id']} is still being drawn or converted. Call list_documents later to see when it is ready."
+    if meta["chosen"] is None:
+        raise ToolError(f"Drawing or converting failed: {meta.get('message') or meta['state']}.")
+    warnings = " ".join(meta.get("warnings") or [])
+    return (f"ComfyUI drew the picture and it was converted. Document id: {meta['id']}. "
+            f"Similarity to the drawn picture: {meta['ssim']:.2f}." + (f" {warnings}" if warnings else ""))
+
+
 def redraw_area(session, x=None, y=None, width=None, height=None, flagged="no"):
     meta = session.space.finished(session.job_id)
     if str(flagged).lower() in ("yes", "true"):
@@ -666,6 +687,12 @@ TOOLS = [
     Tool("convert_image", "Convert an image file on this computer to an SVG document. Takes up to a few minutes.",
          convert_image, {"path": {"type": "string", "description": "Path to a PNG, JPEG or WebP file."}}, ("path",),
          needs_document=False, mcp_only=True),
+    Tool("draw_image", "Have the user's ComfyUI draw a picture from a description, then convert it to an SVG "
+         "document. Only when the workspace has a ComfyUI workflow set up. Takes a few minutes.", draw_image,
+         {"description": {"type": "string", "description": "What to draw, in plain words."},
+          "flat": {"type": "string", "enum": ["yes", "no"],
+                   "description": "yes (default) asks for a flat illustration, which converts to cleaner shapes."}},
+         ("description",), needs_document=False, mcp_only=True),
     Tool("redraw_area", "Have the conversion model draw one area of the document again from a larger crop of the "
          "original image, and keep the result if that area then matches the image better. Use it where text or "
          "detail came out wrong. Give the area in sheet units, or set flagged to yes to redraw every area "

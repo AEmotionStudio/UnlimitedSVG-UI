@@ -253,6 +253,7 @@ class TerminalMonitor:
         if job is None:
             job = self.jobs[meta["id"]] = {"name": meta["name"], "state": None, "since": time.monotonic(),
                                            "attempts": len(meta["attempts"]), "message": None}
+        job["drawing"] = bool(meta.get("drawing"))
         before = job["state"]
         if state == before:
             message = meta.get("message")
@@ -444,6 +445,10 @@ class TerminalMonitor:
         for job_id, live in list(self.space.live.items()):
             name = self.jobs.get(job_id, {}).get("name", "image")
             seconds = max(time.time() - live.started, 0.001)
+            if self.jobs.get(job_id, {}).get("drawing"):
+                rows.add_row(self._spinner(job_id), Text.assemble((name, "bold"), "  ComfyUI is drawing",
+                                                                  ("  ·  ", "grey50"), (duration(seconds), "grey62")))
+                continue
             rate = live.tokens / seconds
             line = Text.assemble((name, "bold"), f"  attempt {live.attempt_number}",
                                  ("  ·  ", "grey50"), f"{tokens_text(live.tokens)} tokens",

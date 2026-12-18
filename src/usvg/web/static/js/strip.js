@@ -10,7 +10,9 @@ const OUTCOME = { ok: "finished", looped: "got stuck in a loop", truncated: "ran
 let ticker = null;
 
 function statusText(meta) {
-  if (meta.state === "queued") return meta.redrawing ? "Waiting for its turn to redraw the area." : "Waiting for its turn.";
+  if (meta.state === "queued") return meta.redrawing ? "Waiting for its turn to redraw the area."
+    : meta.drawing ? `Waiting for its turn to be drawn: “${meta.drawing.prompt}”` : "Waiting for its turn.";
+  if (meta.state === "running" && meta.drawing) return meta.message || "ComfyUI is drawing the picture.";
   if (meta.state === "running" && meta.redrawing) {
     const [number, count] = meta.redraw_step || [1, 1];
     return count > 1 ? `Redrawing area ${number} of ${count}, outlined on the canvas` : "Redrawing the area outlined on the canvas";
@@ -107,8 +109,8 @@ function render() {
 
   const busy = isBusy(meta), hasResult = meta.chosen !== null;
   $("attempts").replaceChildren(...meta.attempts.map((attempt_, index) => attemptCard(meta, attempt_, index)),
-                                ...(meta.state === "running" && !meta.redrawing ? [liveCard(meta)] : []));
-  if (meta.state === "running" && !meta.redrawing) ticker = setInterval(() => {
+                                ...(meta.state === "running" && !meta.redrawing && !meta.drawing ? [liveCard(meta)] : []));
+  if (meta.state === "running" && !meta.redrawing && !meta.drawing) ticker = setInterval(() => {
     const card = $("attempts").querySelector(".writing");
     if (card) card.replaceWith(liveCard(meta));
   }, 500);

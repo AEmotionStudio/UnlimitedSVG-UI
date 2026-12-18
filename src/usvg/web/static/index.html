@@ -20,6 +20,14 @@
 
 <div class="work">
   <nav class="rail" aria-label="Conversions">
+    <details class="draw" id="draw" hidden>
+      <summary>Draw from a description</summary>
+      <textarea id="draw-prompt" rows="3" maxlength="1000" aria-label="Description of the picture"
+                placeholder="A fox logo in two colours"></textarea>
+      <label><input type="checkbox" id="draw-flat" checked> Flat style, for clean shapes</label>
+      <button class="primary" id="draw-go" type="button">Draw and convert</button>
+      <p class="hint" id="draw-note"></p>
+    </details>
     <ul id="jobs"></ul>
     <p class="hint" id="rail-empty">Images you convert are kept here.</p>
     <div class="rail-foot">

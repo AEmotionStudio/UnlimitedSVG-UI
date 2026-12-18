@@ -4,6 +4,7 @@
     <checkout>/data/logs/          the model server's log
     <checkout>/data/cache/         compiled kernels and other caches of the model server
     <checkout>/data/tmp/           temporary files: usvg/ for uploads, vllm/ for the model server
+    <checkout>/data/comfyui/       the ComfyUI workflow text-to-SVG uses, if you add one
 
 USVG_HOME moves data/ elsewhere. A copy installed without its checkout falls back to the XDG folders.
 """

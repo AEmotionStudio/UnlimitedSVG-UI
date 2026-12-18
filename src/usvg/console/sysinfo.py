@@ -18,7 +18,8 @@ MODEL_DIR = ROOT / "third_party" / "unlimited-svg" / "model"
 VLLM_VENV = Path(os.environ.get("USVG_VLLM_VENV", ROOT / ".venv-vllm"))
 # Settings read from the environment, shown when set.
 ENV_SETTINGS = ("USVG_HOME", "USVG_ENGINE_URL", "USVG_OLLAMA_URL", "USVG_GPU_SHARE", "USVG_ENGINE_COMMAND",
-                "USVG_ENGINE_NEEDED_MIB", "USVG_VLLM_VENV", "CUDA_VISIBLE_DEVICES")
+                "USVG_ENGINE_NEEDED_MIB", "USVG_VLLM_VENV", "USVG_COMFYUI_URL", "USVG_COMFYUI_WORKFLOW",
+                "CUDA_VISIBLE_DEVICES")
 
 
 def _read(path):

@@ -7,6 +7,17 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Draw from a description (text-to-SVG).** With ComfyUI running, a box at
+  the top of the list draws a picture from a description with your own
+  text-to-image workflow and converts it. Export the workflow with
+  `{{prompt}}` in its prompt text (and optionally `{{seed}}`, `{{width}}`,
+  `{{height}}`) as `data/comfyui/text-to-image.json`; until then the box is
+  hidden. "Flat style" asks for a flat illustration that converts to clean
+  shapes. ComfyUI gets the graphics card while it draws and is asked to free
+  it afterwards. `USVG_COMFYUI_URL` and `USVG_COMFYUI_WORKFLOW` change where
+  usvg looks; MCP clients get `draw_image`. `tests/mock_comfyui.py` stands in
+  for ComfyUI.
+
 - **Write as text.** Text the model drew as shapes, such as a large number,
   can be written as real text with the image's words: in the ink's colour,
   bold when the ink is, measured and fitted to the letters' box, in place of

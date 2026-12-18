@@ -213,6 +213,29 @@ whole redraw beat its text alone every time. The score can rate an area
 better when it looks worse (a fixed title can come with a plainer emblem), so
 look at the result, and undo it if it is not.
 
+**Draw from a description.** With [ComfyUI](https://www.comfy.org) running on
+this computer, the box at the top of the list on the left draws a picture
+from a description and converts it, so an SVG can start from words. usvg does
+not ship an image model; it uses the text-to-image workflow you set up in
+ComfyUI, with whatever model that uses:
+
+1. In ComfyUI, open a text-to-image workflow that ends in a Save Image node.
+2. Put `{{prompt}}` where the description goes, in the positive prompt text.
+   Optionally put `{{seed}}`, `{{width}}` and `{{height}}` (each on its own,
+   as a value) where those go; the picture is then 1024 pixels square.
+3. Export it with Workflow → Export (API), as
+   `data/comfyui/text-to-image.json` in this folder.
+
+Until that file exists the box is not shown; while ComfyUI is not running it
+says so. "Flat style" asks for a flat illustration with few colours on a plain
+background, which converts to clean shapes; turn it off to send your words as
+they are. ComfyUI takes the graphics card while it draws: usvg unloads the
+conversion model and the assistant's model first, and afterwards asks
+ComfyUI to free its memory so the conversion model can load again. Set
+`USVG_COMFYUI_URL` if ComfyUI is not at http://127.0.0.1:8188, and
+`USVG_COMFYUI_WORKFLOW` to use a workflow file kept elsewhere. MCP clients
+get `draw_image`.
+
 **Choose an attempt.** When the first attempt is poor the tool tries again at a
 higher temperature. Every attempt is kept and shown under the canvas with its
 score. Click one to use it, or press Try again for another. You can cancel a
@@ -336,7 +359,7 @@ The server answers only requests from this computer.
 | Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `merge_similar_colours`, `set_text`, `rename` |
 | Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
 | Add and remove | `add`, `delete`, `hide`, `show` |
-| History and files | `undo`, `redo`, `convert_image`, `export_svg` |
+| History and files | `undo`, `redo`, `convert_image`, `draw_image`, `export_svg` |
 | Redraw | `redraw_area`: an area given in sheet units, or every flagged area |
 
 `redraw_area` is for MCP clients only. The assistant holds the graphics card
@@ -448,15 +471,21 @@ python3 tests/mock_engine.py         # stand-in model server on port 10001
 uv run usvg --engine-url http://127.0.0.1:10001/v1 convert image.png
 ```
 
-To try the assistant and the GPU hand-over without a GPU, use the stand-ins for
-both models:
+To try the assistant, text-to-SVG and the GPU hand-over without a GPU, use the
+stand-ins for the models:
 
 ```sh
 python3 tests/mock_ollama.py --script replies.json     # stand-in Ollama on port 11435
+python3 tests/mock_comfyui.py --delay 1                # stand-in ComfyUI on port 8189; draws the flowchart
 USVG_OLLAMA_URL=http://127.0.0.1:11435 USVG_ENGINE_NEEDED_MIB=0 \
+USVG_COMFYUI_URL=http://127.0.0.1:8189 \
 USVG_ENGINE_COMMAND="python3 tests/mock_engine.py" \
   uv run usvg --engine-url http://127.0.0.1:10001/v1 serve --manage-engine
 ```
+
+The stand-in ComfyUI accepts any workflow, so for Draw from a description a
+`data/comfyui/text-to-image.json` as small as
+`{"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{prompt}}"}}}` does.
 
 `bench/agent_probe.py` measures how well Ollama models drive the tools; see
 [bench/README.md](bench/README.md).

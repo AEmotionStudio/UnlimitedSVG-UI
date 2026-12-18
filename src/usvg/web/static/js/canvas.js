@@ -181,11 +181,12 @@ function renderJob() {
   for (const sheet of [$("sheet-image"), $("sheet-svg")]) sheet.style.height = `${sheetHeight()}px`;
   if (shownJob !== meta.id) {
     shownJob = meta.id;
-    $("image-a").src = $("image-b").src = api.url.input(meta.id);
     holder.replaceChildren();
     liveImage = null;
     view.fitted = true;
   }
+  const source = api.url.input(meta);
+  if (!$("image-a").src.endsWith(source)) $("image-a").src = $("image-b").src = source;
   stage.classList.toggle("drawing", isBusy(meta));
   renderRedrawButton();
   renderLayers();

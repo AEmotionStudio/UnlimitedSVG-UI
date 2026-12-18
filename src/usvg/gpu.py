@@ -129,12 +129,13 @@ class Card:
         self._busy = None                 # what is happening now, in words, while switching
         self._note = None                 # the last thing that went wrong
         self._use = threading.Lock()      # held while a conversion or an assistant request is running
+        self._drawing = False             # ComfyUI holds the card for text-to-SVG
 
     # ---- reporting --------------------------------------------------------
 
     def status(self):
         converting = self.healthy()
-        return {"holder": "conversion" if converting else "assistant" if self._model else "nothing",
+        return {"holder": "drawing" if self._drawing else "conversion" if converting else "assistant" if self._model else "nothing",
                 "model": None if converting else self._model, "managed": self.managed,
                 "busy": self._busy, "note": self._note}
 
@@ -222,6 +223,32 @@ class Card:
                 raise CardError(self._note)
             time.sleep(self.poll)
         self._note = None
+
+    @contextlib.contextmanager
+    def drawing(self, release, report=None):
+        """Hold the card while ComfyUI draws a picture: unload the conversion model and the assistant's
+        model first, and afterwards call release() to have ComfyUI give its memory back."""
+        with self._use:
+            try:
+                if self.healthy():
+                    if self._engine is None:     # not ours to stop: ComfyUI offloads what does not fit, slowly
+                        self._say("The conversion model was started outside usvg and stays loaded, so ComfyUI "
+                                  "has less room and may be slow.", report)
+                    else:
+                        self._say("Unloading the conversion model to make room for ComfyUI.", report)
+                        self._stop_engine()
+                if self._model:
+                    self._say(f"Unloading {self._model} to make room for ComfyUI.", report)
+                    self.unload(self._model)
+                    self._model = None
+                self._drawing = True
+                self._say("ComfyUI is drawing the picture.", report)
+                yield
+            finally:
+                self._drawing = False
+                self._say("ComfyUI is giving the graphics card back.", report)
+                release()
+                self._say(None)
 
     def _stop_engine(self):
         engine, self._engine = self._engine, None

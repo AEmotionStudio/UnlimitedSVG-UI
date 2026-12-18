@@ -66,6 +66,15 @@ class Store:
         self.save_meta(meta)
         return meta
 
+    def replace_image(self, job_id, image):
+        """Put a new source image in place, as when ComfyUI has drawn the picture for text-to-SVG."""
+        folder = self.folder(job_id)
+        image.save(folder / "input.png")
+        thumb = image.copy()
+        thumb.thumbnail((256, 256))
+        thumb.save(folder / "thumb.png")
+        return self.update(job_id, width=image.width, height=image.height)
+
     def meta(self, job_id):
         return json.loads((self.folder(job_id) / "meta.json").read_text(encoding="utf-8"))
 
