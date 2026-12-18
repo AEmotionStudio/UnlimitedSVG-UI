@@ -87,6 +87,13 @@
       <span class="set">
         <button type="button" id="edit-points">Edit points</button>
       </span>
+      <span class="set" id="combine" aria-label="Combine the selected shapes">
+        <span class="soft">Combine</span>
+        <button type="button" class="icon" data-combine="unite" aria-label="Unite" title="Unite: one shape of everything they cover"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="solid" d="M1.5 1.5H10.5V5.5H14.5V14.5H5.5V10.5H1.5Z"/></svg></button>
+        <button type="button" class="icon" data-combine="subtract" aria-label="Subtract" title="Subtract: cut the upper shapes out of the lowest"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="outline" x="5.5" y="5.5" width="9" height="9" stroke-dasharray="2 1.5"/><path class="solid" d="M1.5 1.5H10.5V5.5H5.5V10.5H1.5Z"/></svg></button>
+        <button type="button" class="icon" data-combine="intersect" aria-label="Intersect" title="Intersect: keep only where they all overlap"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="outline" x="1.5" y="1.5" width="9" height="9" fill-opacity="0"/><rect class="outline" x="5.5" y="5.5" width="9" height="9" fill-opacity="0"/><path class="solid" d="M5.5 5.5H10.5V10.5H5.5Z"/></svg></button>
+        <button type="button" class="icon" data-combine="exclude" aria-label="Exclude" title="Exclude: keep everything except where they overlap"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="solid" fill-rule="evenodd" d="M1.5 1.5H10.5V5.5H14.5V14.5H5.5V10.5H1.5ZM5.5 5.5H10.5V10.5H5.5Z"/></svg></button>
+      </span>
       <span class="set" id="align" aria-label="Align the selected elements with each other">
         <span class="soft">Align</span>
         <button type="button" class="icon" data-align="left" aria-label="Align left edges" title="Align left edges"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1v14"/><rect x="3" y="3" width="9" height="4"/><rect x="3" y="9" width="6" height="4"/></svg></button>

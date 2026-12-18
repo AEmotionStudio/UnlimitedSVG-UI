@@ -664,3 +664,22 @@ def test_a_change_that_pushes_something_off_the_sheet_says_so(session):
     assert "members have a fill of their own" in tools.call(session, "set_fill", {"element": "pair", "value": "#00ff00"})
     assert "of their own" not in tools.call(session, "set_fill", {"element": "pair-a", "value": "#00ff00"})
     assert "call it heading or e" in tools.call(session, "rename", {"element": "title", "name": "heading"})
+
+
+def test_fading_a_group_says_that_its_members_fade_too(session):
+    said = tools.call(session, "set_opacity", {"element": "pair", "value": 0.5})
+    assert "need no opacity of their own" in said and "add up" not in said
+    assert "around it" in tools.call(session, "set_opacity", {"element": "pair-a", "value": 0.5})
+    assert "inside it" in tools.call(session, "set_opacity", {"element": "pair", "value": 0.4})
+    assert tools.call(session, "set_opacity", {"element": "title", "value": 0.5}) == "Set the opacity of title to 0.5."
+
+
+@pytest.mark.parametrize("arguments", [{"elements": ["pair-a,pair-b"]}, {"elements": "pair-a, pair-b"}, {"element": ["pair-a", "pair-b"]},
+                                       {"element_list": ["pair-a", "pair-b"]}])
+def test_lists_of_elements_are_read_however_they_are_sent(session, arguments):
+    assert tools.call(session, "group", arguments).startswith("Grouped 2 elements")
+
+
+def test_one_element_may_be_sent_as_a_list(session):
+    assert tools.call(session, "hide", {"elements": ["title"]}) == "Hid title."
+    assert tools.call(session, "hide", {"elements": ["title", "pair"]}).startswith("Error:")

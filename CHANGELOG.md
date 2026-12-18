@@ -7,6 +7,12 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Combine shapes.** Unite, subtract, intersect or exclude two or more
+  selected shapes or layers. Subtracting from a layer keeps each shape's
+  colour. The assistant and MCP clients get `combine` and `cut_out`. Uses
+  `skia-pathops`, now a dependency, which keeps curves as curves; each result
+  is checked against a render, because on tangled curves it can be wrong
+  without saying so.
 - **A pen.** Draw closed shapes and open lines on the canvas: click for
   corners, drag for curves. The result is an ordinary path whose points can
   be edited. MCP clients get `draw_path`, and `add` takes `shape: "path"`

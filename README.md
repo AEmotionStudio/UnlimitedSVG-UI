@@ -307,7 +307,23 @@ and holding Space pans. Click the first point to close the shape and fill it;
 press Enter or double-click to end an open line instead. Esc stops without
 drawing anything. The result is one undo step, and its points can be edited.
 
-There is no combining of shapes.
+**Combine shapes.** Select two or more shapes or layers and use the Combine
+buttons:
+
+| Button | Result |
+| --- | --- |
+| Unite | One shape of everything they cover |
+| Subtract | The lowest one, with the form of the others cut out of it |
+| Intersect | Only the part where they all overlap |
+| Exclude | Everything except the parts where they overlap |
+
+The result takes the colour and place of the lowest shape, and the others are
+removed. Subtracting from a layer cuts every shape in it and leaves each its
+colour, so you can punch a hole through a whole drawing. Curves stay curves. A
+line counts as the area its stroke covers. Text cannot be combined. Every
+result is checked against a picture of what it should cover; on very tangled
+curves that cannot be worked out exactly, nothing is changed and the page says
+so.
 
 **Ask the assistant.** The Assistant tab hands the editor to a language model
 running on your computer through [Ollama](https://ollama.com). Type what you
@@ -355,6 +371,8 @@ models that fit a 12 GB card passed 17 or 18 (14 or 15 before the tools
 were adjusted using those same requests). A request usually takes a few
 seconds once the model is loaded. Details in [bench/README.md](bench/README.md).
 
+It can also merge shapes and cut one out of another.
+
 It does well with requests about named layers, colours, wording and position.
 It is weaker at anything that needs judging the picture by eye, because it
 works from the outline, not from the image. Sending the models that can see a
@@ -401,7 +419,7 @@ The server answers only requests from this computer.
 | Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `merge_similar_colours`, `set_text`, `rename` |
 | Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
 | Add and remove | `add`, `delete`, `hide`, `show` |
-| Form | `get_path`, `set_path`: a shape's form as path data; `draw_path`: a new shape from path data |
+| Form | `get_path`, `set_path`: a shape's form as path data; `draw_path`: a new shape from path data; `combine`, `cut_out`: one shape from several |
 | History and files | `undo`, `redo`, `convert_image`, `draw_image`, `export_svg`, `save_as` |
 | Redraw | `redraw_area`: an area given in sheet units, or every flagged area |
 

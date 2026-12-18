@@ -364,6 +364,91 @@ class Document:
         element.set("d", d)
         return undo
 
+    def _restyle(self, uid, **values):
+        """Set paint attributes, also where a style attribute says otherwise."""
+        element, undo = self.find(uid), []
+        values = {name.replace("_", "-"): value for name, value in values.items()}
+        style = element.get("style")
+        if style:
+            kept = [part for part in style.split(";") if part.strip() and part.partition(":")[0].strip() not in values]
+            if len(kept) < len([part for part in style.split(";") if part.strip()]):
+                undo = self._set_attribute(uid, "style", ";".join(kept) or None) + undo
+        for name, value in values.items():
+            if element.get(name) != value:
+                undo = self._set_attribute(uid, name, value) + undo
+        return undo
+
+    def _take_result(self, leaf, result):
+        """Give a shape the outcome of combining. One drawn only by its stroke is now an area of that colour."""
+        d, rule = result
+        undo = self.op_set_path(leaf.uid, d)
+        if not leaf.filled:
+            undo = self._restyle(leaf.uid, fill=leaf.paint["stroke"], stroke="none") + undo
+        if rule != leaf.paint["fill-rule"]:
+            undo = self._restyle(leaf.uid, fill_rule=rule) + undo
+        return undo
+
+    def _several(self, uids, least):
+        if not isinstance(uids, list) or len(uids) < least or not all(isinstance(uid, str) for uid in uids) \
+                or len(set(uids)) != len(uids):
+            raise OperationError(f"Name at least {least} element{'s' if least > 1 else ''}, each once.")
+        order = {element.get(UID): index for index, element in enumerate(self.root.iter())}
+        for uid in uids:
+            self._movable(uid)
+        return sorted(uids, key=order.get)
+
+    def op_combine(self, uids, how):
+        """Make one shape of several: unite (all they cover), intersect (what they share) or exclude
+        (what only one of them covers). It takes the place and the paint of the lowest shape."""
+        from . import combine
+        if how not in combine.HOWS:
+            raise OperationError(f"Shapes are combined by one of: {', '.join(combine.HOWS)}.")
+        uids = self._several(uids, 2)
+        groups = combine.collect(self, uids)
+        scale = combine.scale_for(groups)
+        areas = [combine.together([leaf.path(scale) for leaf in leaves]) for leaves in groups]
+        whole = areas[0]
+        for area in areas[1:]:
+            whole = combine.operate(whole, area, combine.HOWS[how])
+        target = groups[0][0]
+        result = combine.result_for(target, whole, scale)
+        if result is None:
+            raise OperationError("These shapes share no area, so nothing would be left." if how == "intersect"
+                                 else "Nothing would be left of these shapes.")
+        undo = self._take_result(target, result)
+        for uid in [leaf.uid for leaf in groups[0][1:]] + uids[1:]:
+            undo = self.op_remove(uid) + undo
+        self.created.append(target.uid)
+        return undo
+
+    def op_subtract(self, uid, cutters):
+        """Cut the cutters' area out of an element and remove them. In a group, each shape is cut and keeps its paint."""
+        from . import combine
+        self._movable(uid)
+        cutters = self._several(cutters, 1)
+        if uid in cutters:
+            raise OperationError("An element cannot be cut out of itself.")
+        groups = combine.collect(self, [uid] + cutters)
+        scale = combine.scale_for(groups)
+        knife = combine.together([leaf.path(scale) for leaves in groups[1:] for leaf in leaves])
+        results = []
+        for leaf in groups[0]:
+            area = leaf.path(scale)
+            shared = combine.operate(area, knife, combine.HOWS["intersect"])
+            if combine.result_for(leaf, shared, scale):
+                results.append((leaf, combine.result_for(leaf, combine.operate(area, knife, combine.CUT), scale)))
+        if not results:
+            raise OperationError("These shapes do not overlap, so there is nothing to cut.")
+        if len(results) == len(groups[0]) and not any(result for _, result in results):
+            raise OperationError("That would cut the whole shape away. Delete it instead.")
+        undo = []
+        for leaf, result in results:
+            undo = (self._take_result(leaf, result) if result else self.op_remove(leaf.uid)) + undo
+        for cutter in cutters:
+            undo = self.op_remove(cutter) + undo
+        self.created.append(uid)
+        return undo
+
     # ---- structure --------------------------------------------------------
     # These undo by putting back a saved copy of the parent, uids included.
 
@@ -582,7 +667,7 @@ class Document:
     # ---- applying ---------------------------------------------------------
 
     PUBLIC = ("set_fill", "set_stroke", "set_stroke_width", "set_opacity", "replace_colour", "set_text",
-              "rename", "set_visible", "remove", "transform", "move", "scale", "rotate", "set_path",
+              "rename", "set_visible", "remove", "transform", "move", "scale", "rotate", "set_path", "combine", "subtract",
               "reorder", "group", "ungroup", "duplicate", "add")
     INTERNAL = ("_set_attribute", "_insert", "_replace")
 

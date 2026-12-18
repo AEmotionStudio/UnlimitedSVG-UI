@@ -280,6 +280,24 @@ def set_fill(session, element, value):
     return said
 
 
+def set_opacity(session, element, value):
+    said = _simple("set_opacity", "Set the opacity of", "value")(session, element, value=value)
+    document = session.document()
+    uid = resolve(document, element)
+    node, _, _ = next(item for item in _nodes(document.outline()) if item[0]["uid"] == uid)
+    inside = [inner for inner, depth, _ in _nodes(node) if depth]
+    if inside and value < 1:
+        said += " Everything inside it fades with it, so its members need no opacity of their own."
+    faded = [inner["uid"] for inner in inside if inner.get("opacity")]
+    around = [other["uid"] for other, _, _ in _nodes(document.outline())
+              if other.get("opacity") and other is not node and any(inner["uid"] == uid for inner, _, _ in _nodes(other))
+              and other["uid"] != uid]
+    if value < 1 and (faded or around):
+        said += (f" But {', '.join((faded or around)[:12])}, {'inside' if faded else 'around'} it, is faded too, and the two add up. "
+                 "Set one of them to 1 unless that is wanted.")
+    return said
+
+
 def rename(session, element, name):
     document = session.document()
     uid = resolve(document, element)
@@ -352,7 +370,9 @@ def reorder(session, element, to):
 
 def _several(document, elements, least=1):
     if isinstance(elements, str):
-        elements = [part for part in elements.replace(",", " ").split() if part]
+        elements = [elements]
+    if isinstance(elements, list):         # small models send "e6, e7" or ["e6,e7"] for ["e6", "e7"]
+        elements = [part for item in elements for part in (item.replace(",", " ").split() if isinstance(item, str) else [item])]
     if not isinstance(elements, list) or len(elements) < least:
         raise ToolError(f"'elements' is a list of at least {least} uids or names.")
     uids = [resolve(document, reference) for reference in elements]
@@ -422,6 +442,25 @@ def add(session, shape, **arguments):
     described = session.change([{"op": "add", "shape": shape, **arguments}], f"Added a {shape}")
     uid = described["created"][0]
     return f"Added a {shape}, uid {uid}, {_show_box(geometry.box(session.document(), uid))}. It is drawn over everything else."
+
+
+def combine(session, elements, how):
+    document = session.document()
+    uids = _several(document, elements, least=2)
+    described = session.change([{"op": "combine", "uids": uids, "how": how}],
+                               {"unite": "United", "intersect": "Intersected", "exclude": "Excluded"}[how] + f" {len(uids)} shapes")
+    uid, after = described["created"][0], session.document()
+    return f"Made one shape of {len(uids)}: {_label(after, uid)}, uid {uid}, {_show_box(geometry.box(after, uid))}. The others are gone."
+
+
+def cut_out(session, element, cutter):
+    document = session.document()
+    uid = resolve(document, element)
+    knives = _several(document, cutter)
+    label, names = _label(document, uid), ", ".join(_label(document, knife) for knife in knives)
+    session.change([{"op": "subtract", "uid": uid, "cutters": knives}], f"Cut {names} out of {label}")
+    return (f"Cut {names} out of {label}, and removed {names}. {label} is now: "
+            f"{_show_box(geometry.box(session.document(), uid))}.")
 
 
 def get_path(session, element):
@@ -653,7 +692,7 @@ TOOLS = [
     Tool("set_stroke_width", "Set how thick an element's outline is, in sheet units.",
          _simple("set_stroke_width", "Set the stroke width of", "value"),
          {"element": _ELEMENT, "value": _number("Thickness in sheet units; 0 removes the outline.")}, ("element", "value"), edits=True),
-    Tool("set_opacity", "Set how solid an element is.", _simple("set_opacity", "Set the opacity of", "value"),
+    Tool("set_opacity", "Set how solid an element is. Setting it on a group fades everything in the group.", set_opacity,
          {"element": _ELEMENT, "value": _number("From 0 (invisible) to 1 (solid).")}, ("element", "value"), edits=True),
     Tool("replace_colour", "Change one colour to another everywhere it is used in the document.", replace_colour,
          {"old": {"type": "string", "description": "The colour in use now, as the outline shows it."}, "new": _COLOUR},
@@ -718,6 +757,18 @@ TOOLS = [
           "fill": _COLOUR, "stroke": _COLOUR, "stroke_width": _number("Outline thickness."),
           "name": {"type": "string", "description": "Optional name for the new element."},
           "parent": {**_ELEMENT, "description": "Optional group to put it in."}}, ("shape", "x", "y"), edits=True),
+    Tool("combine", "Make one shape out of several that overlap or touch. The result has the colour of the lowest one. "
+         "To cut a hole or a piece out of a shape, use cut_out instead.", combine,
+         {"elements": _ELEMENTS, "how": {"type": "string", "enum": ["unite", "intersect", "exclude"],
+                                         "description": "unite: everything they cover. intersect: only where they all overlap. "
+                                                        "exclude: everything except where they overlap."}},
+         ("elements", "how"), edits=True),
+    Tool("cut_out", "Cut the form of one or more shapes out of another, leaving a hole or a missing piece. The cutting "
+         "shapes are removed.", cut_out,
+         {"element": {**_ELEMENT, "description": "The element to cut into: its uid or name."},
+          # Text, not a list called "cutters": with that, gemma got stuck writing the call in most runs.
+          "cutter": {"type": "string", "description": "uid or name of the shape whose form is cut out; several separated by commas."}},
+         ("element", "cutter"), edits=True),
     Tool("undo", "Take back the last change.", undo, edits=True),
     Tool("check_against_image", "Compare the document as it is now with the original image it was converted from.",
          check_against_image),
@@ -792,6 +843,14 @@ def _coerce(tool, arguments):
     """Small models often send numbers as text and leave out nothing but add extras. Tidy what can be tidied."""
     if not isinstance(arguments, dict):
         raise ToolError("The arguments must be an object of named values.")
+    for name in [name for name in arguments if name.startswith("element") and name not in tool.properties]:
+        meant = "elements" if "elements" in tool.properties else "element"      # often written for each other
+        if meant in tool.properties and meant not in arguments:
+            value = arguments[name]
+            if meant == "element" and isinstance(value, list) and len(value) == 1:
+                value = value[0]
+            if meant == "elements" or isinstance(value, str):
+                arguments = {**{key: kept for key, kept in arguments.items() if key != name}, meant: value}
     unknown = [name for name in arguments if name not in tool.properties]
     if unknown:
         raise ToolError(f"{tool.name} has no argument '{unknown[0]}'. Its arguments are: {', '.join(tool.properties) or 'none'}.")

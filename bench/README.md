@@ -116,7 +116,7 @@ The report then shows the pass criteria.
 
 ## Assistant probe
 
-`bench/agent_probe.py` runs 18 fixed requests through the real assistant loop
+`bench/agent_probe.py` runs 20 fixed requests through the real assistant loop
 (`usvg.agent`) against local Ollama models and checks each outcome with code:
 where an element ended up, what colour a point of the render is, what the text
 says. It needs the GPU free of the conversion model, or `--cpu` (minutes per
@@ -127,7 +127,7 @@ request).
 .venv/bin/python bench/agent_probe.py --models NAME --think both --tasks recolour,corner
 ```
 
-Results on an RTX 4070 (14 December 2026, thinking off, temperature 0.2):
+Results on the first 18 on an RTX 4070 (14 December 2026, thinking off, temperature 0.2):
 
 | Model | Size | First run | After tool fixes | Tool calls that failed |
 | --- | --- | --- | --- | --- |
@@ -138,6 +138,12 @@ Results on an RTX 4070 (14 December 2026, thinking off, temperature 0.2):
 In every case one undo restored the document exactly. With nothing else
 running, a request took about 6 seconds on the two 9b models and 3 on gemma
 (mean, model already loaded).
+
+Two requests were added with the tools that combine shapes (cut a hole, merge
+two circles), which makes 20. One run each on 17 December 2026: gemma and qwen
+20 of 20, deepseek 19 of 20. The one it missed, the request it should decline,
+it also misses now and then without the new tools (2 of 7 runs, against 2 of 8
+with them).
 
 With thinking on (`--think on`), qwen and deepseek were unchanged (18 of 18
 each, same token counts, so the setting has no effect on them), and gemma was
@@ -158,10 +164,12 @@ finding is no benefit, not proven harm. The assistant keeps working from the
 outline only. None of the 18 tasks needs judging the picture by eye, so this
 does not say whether a picture helps with that kind of request.
 
-What the first run taught, and what changed:
+What the runs taught, and what changed:
 
 | Failure | Cause | Change |
 | --- | --- | --- |
+| Fading a pair of squares faded them twice (deepseek, 0 of 6 once the combining tools were added) | It set the opacity of the group and of its members | The tool says that a group's members fade with it, and points out opacity that adds up; 5 of 5 since |
+| Gemma wrote without end instead of calling `cut_out` (5 of 6 tries) | A list argument named `cutters` | One text argument named `cutter`; 8 of 8 since |
 | "Level the tilted bar" rotated by a guessed angle | The outline did not say the bar was turned | The outline now says "turned 20 degrees clockwise" |
 | A place and coordinates sent together to `move_to` were refused | Tool was strict | The place wins |
 | "Bottom left corner" placed at y = sheet height, off the sheet | Models reached for coordinates | The description steers corners to named places |

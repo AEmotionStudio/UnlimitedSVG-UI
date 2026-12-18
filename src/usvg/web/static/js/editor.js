@@ -139,6 +139,18 @@ function align(how) {
   if (operations.length) edit(operations, `Align ${how}`);
 }
 
+// Make one shape of the selected ones, or cut the upper ones out of the lowest.
+function combine(how) {
+  const order = [];
+  const walk = node => { order.push(node.uid); (node.children || []).forEach(walk); };
+  const uids = roots();
+  if (uids.length < 2) return;
+  walk(state.doc.outline);
+  uids.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const [uid, ...cutters] = uids;
+  edit([how === "subtract" ? { op: "subtract", uid, cutters } : { op: "combine", uids, how }], how[0].toUpperCase() + how.slice(1));
+}
+
 // Move by whole document units with the arrow keys.
 function nudge(dx, dy) {
   const uids = roots();
@@ -174,13 +186,15 @@ function renderBar() {
   $("editbar").title = uids.length ? "" : "Click a shape on the canvas to select it";
   for (const button of $("editbar").querySelectorAll("button")) button.disabled = !uids.length;
   if (!uids.some(uid => findNode(uid).node.tag === "g")) $("ungroup").disabled = true;
-  if (uids.length < 2) for (const button of $("align").querySelectorAll("button")) button.disabled = true;
+  if (uids.length < 2) for (const button of $("editbar").querySelectorAll("#align button, #combine button")) button.disabled = true;
+  $("combine").title = uids.length < 2 ? "Select two or more shapes to combine them (Shift+click adds to the selection)" : "";
   $("align").title = uids.length < 2 ? "Select two or more elements to align them (Shift+click adds to the selection)" : "";
 }
 
 export function initEditor() {
   for (const button of $("editbar").querySelectorAll("[data-order]")) button.onclick = () => reorder(button.dataset.order);
   for (const button of $("editbar").querySelectorAll("[data-align]")) button.onclick = () => align(button.dataset.align);
+  for (const button of $("editbar").querySelectorAll("[data-combine]")) button.onclick = () => combine(button.dataset.combine);
   $("group").onclick = group;
   $("ungroup").onclick = ungroup;
   $("duplicate").onclick = duplicate;
