@@ -2,7 +2,7 @@
 //
 // Events: "jobs" (the list changed), "job" (the selected conversion or its details changed),
 // "live" (a new preview for the selected conversion), "doc" (its document loaded, changed or went away),
-// "select" and "hover" (an element was picked or pointed at), "assistant" (the assistant reported something),
+// "select" and "hover" (an element was picked or pointed at), "points" (point editing started, changed or ended), "assistant" (the assistant reported something),
 // "card" (who has the graphics card changed).
 
 export const state = {
@@ -16,6 +16,7 @@ export const state = {
   mode: "slider",       // how the canvas compares image and SVG
   showCells: true,      // whether the canvas outlines the areas that differ from the image
   hoverUid: null,
+  points: null,         // uid of the shape whose points are being edited, if any
   assisting: null,      // id of the conversion the assistant is working on, if any
   grid: 8,
 };

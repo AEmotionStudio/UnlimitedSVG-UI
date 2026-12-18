@@ -15,6 +15,7 @@ import math
 import re
 from xml.etree import ElementTree
 
+from . import pathdata
 from .sanitize import SVG_NS, XLINK_NS, sanitize
 
 UID = "data-uid"
@@ -92,6 +93,15 @@ def _check_colour(value):
     if not isinstance(value, str) or not _COLOUR.match(value.strip()):
         raise OperationError(f"'{value}' is not a colour. Use a hex value such as #2463d6, a colour name, or none.")
     return value.strip()
+
+
+def _check_path(d):
+    try:
+        if pathdata.count(pathdata.parse(d)) < 2:
+            raise OperationError("A path needs at least two points.")
+    except pathdata.PathError as error:
+        raise OperationError(str(error)) from error
+    return d.strip()
 
 
 class Document:
@@ -182,6 +192,14 @@ class Document:
 
         walk(self.root, None)
         return result
+
+    def points(self, uid):
+        """The points of a shape, in its own coordinates, as pathdata describes them."""
+        element = self.find(uid)
+        try:
+            return pathdata.from_shape(_local(element.tag), element.attrib)
+        except pathdata.PathError as error:
+            raise OperationError(str(error)) from error
 
     # ---- operations -------------------------------------------------------
     # Each returns a list of operations that undo it.
@@ -327,6 +345,24 @@ class Document:
         degrees, cx, cy = _finite(degrees, cx, cy)
         cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
         return self.op_transform(uid, [cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy])
+
+    # ---- form -------------------------------------------------------------
+
+    def op_set_path(self, uid, d):
+        """Give a shape new path data, in its own coordinates. A rectangle, circle or other shape becomes a path."""
+        element = self.find(uid)
+        tag = _local(element.tag)
+        if tag not in pathdata.GEOMETRY:
+            raise OperationError("Only a drawn shape can be given a new form: not text, a group or a picture.")
+        d = _check_path(d)
+        if tag == "path":
+            return self._set_attribute(uid, "d", d)
+        undo = self._saved(element)
+        for name in pathdata.GEOMETRY[tag]:
+            element.attrib.pop(name, None)
+        element.tag = f"{{{SVG_NS}}}path"
+        element.set("d", d)
+        return undo
 
     # ---- structure --------------------------------------------------------
     # These undo by putting back a saved copy of the parent, uids included.
@@ -541,7 +577,7 @@ class Document:
     # ---- applying ---------------------------------------------------------
 
     PUBLIC = ("set_fill", "set_stroke", "set_stroke_width", "set_opacity", "replace_colour", "set_text",
-              "rename", "set_visible", "remove", "transform", "move", "scale", "rotate",
+              "rename", "set_visible", "remove", "transform", "move", "scale", "rotate", "set_path",
               "reorder", "group", "ungroup", "duplicate", "add")
     INTERNAL = ("_set_attribute", "_insert", "_replace")
 

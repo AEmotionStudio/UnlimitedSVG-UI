@@ -7,6 +7,13 @@ been released, so entries are grouped by the day the work was pushed.
 
 ### Added
 
+- **Edit points.** Select a shape and press Edit points, or double-click it,
+  to move, add and remove its points and bend its curves on the canvas.
+  Corner and Smooth change how the line passes a point. Rectangles, circles
+  and the other basic shapes become paths when first changed. Every change is
+  one undo step. MCP clients get `get_path` and `set_path`.
+  `src/usvg/pathdata.py` reads every path command, arcs included.
+
 - **Export to other formats.** A second row of export controls, the new
   `usvg export` command and the MCP tool `save_as` write PDF and EPS, an SVG
   whose colours follow the viewer's light or dark setting, colour tokens as

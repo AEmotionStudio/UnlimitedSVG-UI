@@ -9,6 +9,7 @@ import { initInspector } from "./inspector.js";
 import { initRail } from "./rail.js";
 import { initStrip } from "./strip.js";
 import { initEditor } from "./editor.js";
+import { initPoints } from "./points.js";
 import { initAssistant } from "./assistant.js";
 
 let noticeTimer;
@@ -273,6 +274,7 @@ initInspector();
 initRail();
 initStrip();
 initEditor();
+initPoints();
 initAssistant();
 on("doc", () => {
   $("undo").disabled = !(state.doc && state.doc.undo);

@@ -284,8 +284,23 @@ Every edit can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z), and edits are
 saved as you go. After editing, "Check against the image" scores the result
 again.
 
-There is no pen tool, no editing of a path's points and no combining of
-shapes.
+**Edit points.** To change a shape's form, select it and press Edit points, or
+double-click it once it is selected. A layer that holds a single shape works
+too.
+
+| To | Do this |
+| --- | --- |
+| Move points | Drag, or use the arrow keys (Shift moves 10 units). Shift+click selects several, Ctrl+A all |
+| Bend a curve | Select a point and drag its handles. The handles of a smooth point stay in line; hold Alt to move one alone |
+| Add a point | Double-click the outline. The form does not change until you move the point |
+| Remove points | Delete |
+| Make a point sharp or smooth | Corner, Smooth |
+| Finish | Esc, Enter, Done, or click something else |
+
+A rectangle, circle or other basic shape becomes a path the first time you
+move one of its points.
+
+There is no pen tool and no combining of shapes.
 
 **Ask the assistant.** The Assistant tab hands the editor to a language model
 running on your computer through [Ollama](https://ollama.com). Type what you
@@ -379,8 +394,12 @@ The server answers only requests from this computer.
 | Colour and text | `set_fill`, `set_stroke`, `set_stroke_width`, `set_opacity`, `replace_colour`, `merge_similar_colours`, `set_text`, `rename` |
 | Arrange | `move`, `move_to`, `resize`, `rotate`, `align`, `reorder`, `group`, `ungroup`, `duplicate` |
 | Add and remove | `add`, `delete`, `hide`, `show` |
+| Form | `get_path`, `set_path`: a shape's form as path data |
 | History and files | `undo`, `redo`, `convert_image`, `draw_image`, `export_svg`, `save_as` |
 | Redraw | `redraw_area`: an area given in sheet units, or every flagged area |
+
+`get_path` and `set_path` are for MCP clients only: small local models do not
+write path data reliably.
 
 `redraw_area` is for MCP clients only. The assistant holds the graphics card
 while it works, so it could not hand it to the conversion model and wait.

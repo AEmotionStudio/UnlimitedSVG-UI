@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 
-from . import comfy, export, geometry, palette, region
+from . import comfy, export, geometry, palette, pathdata, region
 from .ops import ORDERS, SHAPES, OperationError, normalise_colour
 from .score import GRID
 from .store import BUSY
@@ -424,6 +424,23 @@ def add(session, shape, **arguments):
     return f"Added a {shape}, uid {uid}, {_show_box(geometry.box(session.document(), uid))}. It is drawn over everything else."
 
 
+def get_path(session, element):
+    document = session.document()
+    uid = resolve(document, element)
+    points = document.points(uid)
+    transform = document.find(uid).get("transform")
+    return (f"{_label(document, uid)}, {pathdata.count(points)} points, in its own coordinates"
+            + (f" (before its transform, {transform})" if transform else "") + f":\n{pathdata.write(points)}")
+
+
+def set_path(session, element, d):
+    document = session.document()
+    uid = resolve(document, element)
+    label = _label(document, uid)
+    session.change([{"op": "set_path", "uid": uid, "d": d}], f"Reshaped {label}")
+    return f"Reshaped {label}. Now: {_show_box(geometry.box(session.document(), uid))}."
+
+
 def undo(session):
     if session.own_undo_only and session.steps < 1:
         raise ToolError("You have made no changes in this request, so there is nothing of yours to undo.")
@@ -699,6 +716,12 @@ TOOLS = [
     Tool("check_against_image", "Compare the document as it is now with the original image it was converted from.",
          check_against_image),
     Tool("redo", "Redo the change that was last undone.", redo, edits=True, mcp_only=True),
+    Tool("get_path", "The form of a shape as SVG path data, in absolute lines and cubic curves. Works for rectangles, "
+         "circles and other shapes too.", get_path, {"element": _ELEMENT}, ("element",), mcp_only=True),
+    Tool("set_path", "Give a shape a new form, as SVG path data in the coordinates get_path shows. Its colours, name and "
+         "place in the stack stay. A rectangle or circle becomes a path.", set_path,
+         {"element": _ELEMENT, "d": {"type": "string", "description": "SVG path data, starting with M. Any path command may be used."}},
+         ("element", "d"), edits=True, mcp_only=True),
     Tool("list_documents", "List the documents in the workspace with their ids.", list_documents,
          needs_document=False, mcp_only=True),
     Tool("convert_image", "Convert an image file on this computer to an SVG document. Takes up to a few minutes.",

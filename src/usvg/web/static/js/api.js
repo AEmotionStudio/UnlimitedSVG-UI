@@ -36,6 +36,7 @@ export const api = {
   drawState: () => request("GET", "/api/draw"),
   draw: (prompt, flat) => request("POST", "/api/draw", { prompt, flat }),
   document: id => request("GET", `${job(id)}/document`),
+  points: (id, uid) => request("GET", `${job(id)}/points/${encodeURIComponent(uid)}`),
   ops: (id, ops, label) => request("POST", `${job(id)}/ops`, { ops, label }),
   undo: id => request("POST", `${job(id)}/undo`),
   redo: id => request("POST", `${job(id)}/redo`),

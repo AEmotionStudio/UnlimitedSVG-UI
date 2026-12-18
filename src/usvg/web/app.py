@@ -853,6 +853,17 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
         with space.lock(job_id):
             return space.describe(*space.open(job_id))
 
+    @app.get("/api/jobs/{job_id}/points/{uid}")
+    def get_points(job_id: str, uid: str):
+        """A shape's points, for editing them on the canvas."""
+        finished(job_id)
+        with space.lock(job_id):
+            document, _ = space.open(job_id)
+            try:
+                return {"uid": uid, "subpaths": document.points(uid)}
+            except OperationError as error:
+                raise HTTPException(400, str(error))
+
     def by_hand(job_id, change):
         """An edit from the page. Held off while the assistant is working on the same document."""
         if space.assisting and space.assisting["job"] == job_id:

@@ -11,6 +11,7 @@ import { api } from "./api.js";
 import { $, el } from "./util.js";
 import { state, on, emit, selectedMeta, isBusy, canEdit } from "./state.js";
 import { selectElement, hoverElement, attempt, notice } from "./main.js";
+import { drawPoints } from "./points.js";
 import { beginMove, beginHandle, dragTransform, endTransform } from "./editor.js";
 
 const SHEET = 800;         // width of a sheet in world units
@@ -35,6 +36,9 @@ export function unionRect(uids) {
   const right = Math.max(...rects.map(rect => rect.right)), bottom = Math.max(...rects.map(rect => rect.bottom));
   return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
+
+// Keep the sheet still while editing, even if the panels around it change size.
+export const keepView = () => { view.fitted = false; };
 
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
@@ -279,7 +283,9 @@ export function placeBoxes() {
   const rootUid = state.doc && state.doc.outline.uid;
   const chosen = state.uids.filter(uid => uid !== rootUid);
   $("select-box").classList.toggle("editable", canEdit());
-  placeBox($("select-box"), chosen);
+  $("overlay").replaceChildren();
+  if (!holder.hidden) drawPoints();
+  placeBox($("select-box"), state.points ? [] : chosen);       // points take the place of the box
   placeBox($("hover-box"), state.hoverUid && state.hoverUid !== rootUid && !chosen.includes(state.hoverUid) ? [state.hoverUid] : []);
 }
 
