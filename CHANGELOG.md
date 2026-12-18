@@ -3,6 +3,20 @@
 What changed in usvg, newest first. The version is still 0.1.0; nothing has
 been released, so entries are grouped by the day the work was pushed.
 
+## 2026-12-18
+
+### Fixed
+
+- **Restarting right after stopping works.** For about a minute after usvg
+  stopped, starting it again said port 8765 was already in use.
+- **Switching between attempts is quick.** Choosing an attempt cleaned it,
+  compared it with the image and measured nearly every shape again on each
+  click, 11 to 15 seconds on a busy drawing. The outcome is now kept with the
+  attempt (`attempt-N.json`) and worked out in the background as soon as the
+  conversion is done or opened. Looking for shapes that may be letters also
+  no longer renders shapes that plainly lie elsewhere, which makes finishing
+  a conversion and writing text faster too.
+
 ## 2026-12-17
 
 ### Added

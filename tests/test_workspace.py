@@ -514,3 +514,25 @@ def test_editor_operations_through_the_api(tmp_path):
     assert 'transform="translate(17 17)"' in moved["svg"]
     assert client.post(f"/api/jobs/{job}/undo").json()["created"] == []
     assert client.post(f"/api/jobs/{job}/undo").json()["svg"] == document["svg"]
+
+
+def test_attempts_are_studied_once_and_ahead_of_time(tmp_path, monkeypatch):
+    client = _client(tmp_path, ScriptedEngine(FLOWCHART, BAR_CHART))
+    job, = _upload(client, "flow.png")
+    _wait(client, job)
+    assert client.post(f"/api/jobs/{job}/retry", json={"temperature": 0.5}).status_code == 200
+    _wait(client, job)
+    kept = [tmp_path / "history" / job / f"attempt-{number}.json" for number in (0, 1)]
+    deadline = time.time() + 20
+    while not all(path.exists() for path in kept) and time.time() < deadline:
+        time.sleep(0.05)
+    assert all(path.exists() for path in kept)
+    monkeypatch.setattr(web, "compare", lambda *args: pytest.fail("compared again"))
+    for number, words in ((1, False), (0, True), (1, False)):
+        meta = client.post(f"/api/jobs/{job}/choose", json={"attempt": number}).json()
+        assert meta["chosen"] == number and not meta["edited"]
+        assert ("Start" in client.get(f"/api/jobs/{job}/document").json()["svg"]) == words
+    monkeypatch.undo()
+    for path in kept:                       # kept by a version that judged differently: worked out again
+        path.write_text('{"version": 0}')
+    assert client.post(f"/api/jobs/{job}/choose", json={"attempt": 0}).json()["ssim"] > 0.95

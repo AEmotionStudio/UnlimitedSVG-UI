@@ -311,3 +311,25 @@ def test_the_mcp_tool_redraws_an_area_given_in_sheet_units(tmp_path):
     assert "Lood imoge xx" not in tools.call(session, "export_svg", {})
     assert tools.call(session, "redraw_area", {"x": 1}).startswith("Error: Give x, y, width and height")
     assert "redraw_area" not in [tool.name for tool in tools.TOOLS if not tool.mcp_only]   # the assistant cannot
+
+
+def test_shapes_settled_without_measuring_are_the_ones_measuring_would_settle():
+    """Skipping the render must never change which shapes count as inside the area."""
+    svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs>
+    <path id="dot" d="M0 0H8V8H0Z"/><clipPath id="clip"><rect x="20" y="20" width="30" height="30"/></clipPath>
+    <linearGradient id="fade"><stop stop-color="#ff0000" stop-opacity="0"/><stop offset="1" stop-color="#ff0000"/></linearGradient></defs>
+    <rect id="far" x="120" y="120" width="30" height="30" fill="#112233"/>
+    <rect id="near" x="25" y="25" width="10" height="10" fill="#112233"/>
+    <path id="clipped" clip-path="url(#clip)" d="M0 0H200V200H0Z"/>
+    <rect id="faded" x="0" y="30" width="60" height="5" fill="url(#fade)"/>
+    <rect id="unseen" x="25" y="25" width="150" height="10" opacity="0"/>
+    <g transform="translate(30 30)"><circle id="moved" r="5"/></g>
+    <use id="copy" href="#dot" transform="translate(30 40)"/><use id="copy-far" href="#dot" transform="translate(150 40)"/>
+    <line id="line" x1="25" y1="45" x2="180" y2="45" stroke="#000000" stroke-width="2"/></svg>"""
+    document, area = Document(svg), (0.08, 0.08, 0.2, 0.2)
+    quick = region.inside(document, area)
+    names = {document.find(uid).get("id") for uid in quick}
+    assert {"near", "clipped", "copy"} <= names and not {"far", "copy-far", "line", "faded"} & names
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(region, "_reaches_out", lambda *args: set())
+        assert region.inside(document, area) == quick

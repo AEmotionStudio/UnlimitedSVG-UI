@@ -7,6 +7,7 @@ One folder per conversion under data/history in the checkout (see paths.py):
     meta.json        name, state, attempts, scores, warnings. States: queued, running,
                      finishing (generation over, result being scored), done, failed, cancelled
     attempt-N.svg    each attempt that produced an SVG, padding trimmed, not cleaned
+    attempt-N.json   that attempt cleaned and compared with the image, so choosing it is quick
     result.svg       the chosen attempt after cleanup
     doc.svg          the working document (result.svg plus edits, with element uids)
     history.json     undo and redo steps for doc.svg

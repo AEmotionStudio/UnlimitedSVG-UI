@@ -194,3 +194,21 @@ def test_failed_loads_stop_the_progress_row(tmp_path):
         loading = dict(loading, note="The conversion model could not be started.")
         watcher._handle({"type": "card", "card": dict(loading, busy=None)})
         assert not watcher.engine.active
+
+
+def test_a_port_is_free_right_after_its_server_stops():
+    import socket
+
+    from usvg.cli import _port_free
+    server = socket.socket()
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    port = server.getsockname()[1]
+    client = socket.create_connection(("127.0.0.1", port))
+    accepted, _ = server.accept()
+    assert not _port_free(port)             # something is listening
+    server.close()
+    accepted.close()                        # the server hangs up first, so its side of the connection lingers
+    client.close()
+    assert _port_free(port)

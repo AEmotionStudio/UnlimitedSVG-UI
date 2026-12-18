@@ -20,9 +20,9 @@ import numpy as np
 from PIL import ImageFilter
 from skimage.metrics import structural_similarity
 
-from . import geometry, textcheck
+from . import geometry, pathdata, textcheck
 from .convert import run_attempt
-from .ops import UID, Document, _local
+from .ops import UID, Document, _local, _multiply
 from .sanitize import SVG_NS, XLINK_NS, sanitize
 from .score import BLUR, PIXEL_DIFFERENCE, render
 
@@ -308,12 +308,94 @@ def _roll_up(document, chosen, blank):
             (chosen if any(child in chosen for child in members) else blank).add(group)
 
 
+# With one of these on it or around it, a shape may draw less than its outline: measure it instead.
+_MAY_HIDE = ("clip-path", "mask", "filter", "display", "visibility", "fill-opacity", "stroke-opacity", "style")
+_SOLID = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_FAINT = 0.1            # more see-through than this, a shape is measured rather than assumed to show
+
+
+def _reaches_out(document, leaves, parents, bounds):
+    """The shapes that plainly draw outside `bounds`, told from their points alone. Measuring a shape means
+    rendering it, and a drawing has hundreds, so this settles most of them at a fraction of the cost.
+    A shape it cannot be sure about is left out."""
+    sheet_x, sheet_y, sheet_w, sheet_h = geometry.sheet(document)
+    margin = 0.01 * max(sheet_w, sheet_h)          # and a point far off the sheet says nothing: nobody measures there
+    left, top, right, bottom = bounds[0] - margin, bounds[1] - margin, bounds[2] + margin, bounds[3] + margin
+    known = {}
+    named = {element.get("id"): element for element in document.root.iter() if element.get("id")}
+
+    def solid(paint):
+        """Whether a paint is sure to show: a plain colour, or a gradient with nothing nearly see-through in it."""
+        found = _URL.match(paint)
+        if not found:
+            return bool(_SOLID.match(paint))
+        stops = list(named.get(found.group(2), ()))
+        return bool(stops) and all(_local(stop.tag) == "stop" and not stop.get("style")
+                                   and re.fullmatch(r"1|0?\.[2-9]\d*", stop.get("stop-opacity", "1"))
+                                   and _SOLID.match(stop.get("stop-color", "#000000")) for stop in stops)
+
+    def handed_down(element, above):
+        """(matrix, opacity, fill, stroke, stroke width) an element hands down, or None if something may hide part of it."""
+        try:
+            opacity = above and above[1] * float(element.get("opacity", 1))
+        except ValueError:
+            return None
+        if above is None or opacity < _FAINT or any(element.get(name) for name in _MAY_HIDE):
+            return None
+        matrix = above[0]
+        if element in parents and element.get("transform"):
+            matrix = _multiply(matrix, geometry.parse_transform(element.get("transform")))
+        return (matrix, opacity, *(element.get(name, value)
+                                   for name, value in zip(("fill", "stroke", "stroke-width"), above[2:])))
+
+    def around(element):
+        if element not in known:
+            above = around(parents[element]) if element in parents else (geometry.IDENTITY, 1.0, "#000000", "none", "1")
+            known[element] = handed_down(element, above)
+        return known[element]
+
+    found = set()
+    for element in leaves:
+        tag, paint = _local(element.tag), around(element)
+        if tag == "use":
+            # Without definitions around its target, a copy is measured as nothing and so left alone in any case.
+            target = named.get((element.get("href") or element.get(f"{{{XLINK_NS}}}href") or "").lstrip("#"))
+            node = target
+            while node is not None and _local(node.tag) not in _NOT_DRAWN:
+                node = parents.get(node)
+            if target is not None and node is None:
+                found.add(element)
+                continue
+            if target is None or paint is None or element.get("x") or element.get("y"):
+                continue
+            paint, tag = handed_down(target, paint), _local(target.tag)      # the copy, as its target drawn here
+        else:
+            target = element
+        if paint is None or tag not in pathdata.GEOMETRY:
+            continue
+        (a, b, c, d, e, f), _, fill, stroke, width = paint
+        if not (solid(fill) and tag != "line") and not (solid(stroke) and not width.startswith("0")):
+            continue
+        try:
+            subpaths = pathdata.from_shape(tag, target.attrib)
+        except pathdata.PathError:
+            continue
+        for x, y in ((a * p["x"] + c * p["y"] + e, b * p["x"] + d * p["y"] + f) for s in subpaths for p in s["points"]):
+            if not (left <= x <= right and top <= y <= bottom) \
+                    and abs(x - sheet_x - sheet_w / 2) <= 0.7 * sheet_w and abs(y - sheet_y - sheet_h / 2) <= 0.7 * sheet_h:
+                found.add(element)
+                break
+    return found
+
+
 def inside(document, area):
     """uids of shapes drawn entirely inside the area, and of groups left with nothing else in them."""
     sheet_w, sheet_h = geometry.sheet(document)[2:]
     left, top, right, bottom = _on_sheet(document, area)
     slack = 0.002 * max(sheet_w, sheet_h)
     leaves, parents = _leaves(document)
+    out = _reaches_out(document, leaves, parents, (left, top, right, bottom))
+    leaves = [element for element in leaves if element not in out]
     found = geometry.boxes(document, [element.get(UID) for element in leaves])
     chosen, blank = set(), set()
     for element in leaves:

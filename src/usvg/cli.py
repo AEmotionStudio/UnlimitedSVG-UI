@@ -283,6 +283,11 @@ def _port_free(port):
     import socket
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        # For a minute after a server stops, the system keeps its closed connections. The server itself starts
+        # regardless, so they must not count here either. Windows has no such wait, and there the option
+        # would let this take a port that is in use.
+        if os.name == "posix":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(("127.0.0.1", port))
             return True

@@ -44,6 +44,7 @@ function attemptCard(meta, attempt_, index) {
     onclick: async () => {
       if (chosen) return;
       if (meta.edited && !confirm("Use this attempt instead? Your edits to the current result will be lost.")) return;
+      notice(`Loading attempt ${index + 1}…`);
       if (await attempt(() => api.choose(meta.id, index))) notice(`Using attempt ${index + 1}`);
     },
   }, picture, el("span", { class: "lines" }, ...lines), chosen && el("span", { class: "mark" }, "In use")));

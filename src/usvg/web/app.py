@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 
 MAX_UPLOAD = 25 * 2**20
 MAX_FILES = 20            # images accepted in one upload
+STUDY_VERSION = 1        # raise when cleaning, scoring or the text check changes, so kept attempts are worked out again
 MAX_PROMPT = 1000         # characters in a text-to-SVG description
 DRAW_SIZE = 1024          # ComfyUI draws a square this many pixels across, when its workflow asks
 PREVIEW_INTERVAL = 0.12   # seconds between live preview updates
@@ -280,6 +281,7 @@ class Workspace:
         elif not stopped and latest["ssim"] is not None and key(latest) < key(meta["attempts"][current]):
             self.choose(job_id, len(meta["attempts"]) - 1)
         store.update(job_id, state="done", message="Cancelled; kept the earlier attempts." if stopped else None)
+        self.study_others(job_id)
 
     def queue_redraw(self, job_id, areas):
         """Queue redrawing areas of a finished result, one after another. Returns the areas, checked."""
@@ -393,17 +395,44 @@ class Workspace:
         if svg is None:
             raise HTTPException(409, "That attempt produced no SVG.")
         attempt = meta["attempts"][index]
-        cleaned, notes = clean_svg(svg)
-        score = compare(cleaned, store.image(job_id))
-        document = Document(cleaned)
-        issues = self.text_issues(job_id, document)
+        found = self.studied(job_id, index, svg)
         with self.lock(job_id):
-            store.write(job_id, "result.svg", cleaned)
-            store.write(job_id, "doc.svg", document.to_svg())
+            store.write(job_id, "result.svg", found["svg"])
+            store.write(job_id, "doc.svg", found["document"])
             store.remove(job_id, "history.json")
-            store.update(job_id, chosen=index, ssim=score.ssim, flagged_cells=score.flagged, notes=notes,
-                         warnings=warnings_for(attempt["status"], score.ssim, len(score.flagged)), edited=False,
-                         text_issues=issues)
+            store.update(job_id, chosen=index, ssim=found["ssim"], flagged_cells=found["flagged"], notes=found["notes"],
+                         warnings=warnings_for(attempt["status"], found["ssim"], len(found["flagged"])), edited=False,
+                         text_issues=found["text_issues"])
+
+    def studied(self, job_id, index, svg):
+        """An attempt cleaned and compared with the image. Neither changes, so it is worked out once and kept."""
+        name = f"attempt-{index}.json"
+        with self.lock(f"{job_id} attempts"):
+            kept = self.store.read(job_id, name)
+            if kept is not None and (kept := json.loads(kept)).get("version") == STUDY_VERSION:
+                return kept
+            cleaned, notes = clean_svg(svg)
+            score = compare(cleaned, self.store.image(job_id))
+            document = Document(cleaned)
+            found = {"version": STUDY_VERSION, "svg": cleaned, "document": document.to_svg(), "notes": notes,
+                     "ssim": score.ssim, "flagged": score.flagged, "text_issues": self.text_issues(job_id, document)}
+            if found["text_issues"] is not None:         # if the text could not be read, try again next time
+                self.store.write(job_id, name, json.dumps(found))
+            return found
+
+    def study_others(self, job_id):
+        """Work out the attempts that are not in use, in the background, so that switching to one is quick."""
+        def run():
+            try:
+                for index in range(len(self.store.meta(job_id)["attempts"])):
+                    svg = self.store.read(job_id, f"attempt-{index}.svg")
+                    if svg is not None:
+                        self.studied(job_id, index, svg)
+            except (KeyError, OSError):                  # the conversion was deleted meanwhile
+                pass
+            except Exception as error:
+                log.warning("could not prepare the other attempts: %s", error)
+        threading.Thread(target=run, daemon=True, name="usvg-attempts").start()
 
     def image_text(self, job_id):
         """The text read from the job's image, read once and kept with the job."""
@@ -698,6 +727,8 @@ def create_app(engine_url, store=None, make_engine=None, card=None, ollama=None,
     def get_job(job_id: str):
         meta = meta_or_404(job_id)
         live = space.live.get(job_id)
+        if len(meta["attempts"]) > 1 and meta["state"] not in BUSY:
+            space.study_others(job_id)          # one made by an earlier version, or before a restart
         return {"meta": meta, "live": live.snapshot() if live else None}
 
     @app.delete("/api/jobs/{job_id}")
