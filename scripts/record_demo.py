@@ -68,8 +68,6 @@ IDLE = "document.getElementById('stop').hidden && !document.getElementById('requ
 # Finds the next "Write as text" button and marks it, so it can be pressed.
 MARK_FIX = ("(() => { const button = [...document.querySelectorAll('#text-issues button')]"
             ".find(node => node.textContent === 'Write as text'); if (button) button.dataset.demo = 'fix'; return !!button; })()")
-MARK_LEFTOVER = ("(() => { const name = [...document.querySelectorAll('#tree > li > .row .name')]"
-                 ".find(node => node.textContent.trim() === 'subtitle'); if (name) name.dataset.demo = 'leftover'; return !!name; })()")
 IDLE_EDIT = "!document.querySelector('[data-demo=fix]')"
 
 POINTER = """(() => {
@@ -210,19 +208,11 @@ async def record(page, url, size, request):
     await film.press("[data-mode=svg]")
 
     # Words the model drew as shapes, if it did this time: have them written as text.
-    fixed = False
     for _ in range(4):
         if not await page.evaluate(MARK_FIX):
             break
         await film.press("[data-demo=fix]")
         await film.until(IDLE_EDIT, limit=30)
-        await film.watch(0.8)
-        fixed = True
-    # Shapes of the old letters can be left over in their layer: delete it.
-    if fixed and await page.evaluate(MARK_LEFTOVER):
-        await film.press("[data-demo=leftover]")
-        await film.watch(0.4)
-        await film.press("#delete")
         await film.watch(0.8)
 
     # Draw a peak with the pen and join it to the red bar.

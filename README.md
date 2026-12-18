@@ -6,7 +6,7 @@ your own GPU. Nothing leaves the machine.
 
 ![The UnlimitedSVG-UI workspace converting a slide beside its image, then a logo. The logo's lettering is rewritten as text, a peak is drawn with the pen and joined to the top bar, its point is pulled up and it is recoloured. The assistant then makes a bar blue and the name bigger, and the page switches to its dark theme](docs/demo.gif)
 
-Two real conversions on an RTX 4070, then the logo reworked: lettering the model drew badly is written as text and what is left of it deleted, a shape is drawn and combined with another, and the assistant (a local Ollama model) makes the last changes. Nothing is sped up; pauses where the screen does not change are cut to 1.5 seconds, which is mostly the wait while the card is handed from the conversion model to the assistant.
+Two real conversions on an RTX 4070, then the logo reworked: lettering the model drew badly is written as text, a shape is drawn and combined with another, and the assistant (a local Ollama model) makes the last changes. Nothing is sped up; pauses where the screen does not change are cut to 1.5 seconds, which is mostly the wait while the card is handed from the conversion model to the assistant.
 
 The output has named groups, real `<text>` elements and few path nodes, so it
 opens cleanly in Inkscape or Figma. A tracer gives a closer picture but
