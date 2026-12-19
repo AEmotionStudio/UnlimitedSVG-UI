@@ -10,7 +10,7 @@ Needs Chromium on PATH, Ollama for the assistant, and the app running with an
 empty history and its own model server:
 
     UNLIMITEDSVG_HOME=$(mktemp -d) uv run unlimitedsvg-ui serve --manage-engine
-    uv run python scripts/record_demo.py --out docs/demo.gif
+    uv run python scripts/record_demo.py --out data/demo.gif
 """
 
 import argparse
@@ -301,7 +301,7 @@ def write_gif(frames, out, width, colors, max_pause=None):
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", default="docs/demo.gif")
+    parser.add_argument("--out", default="data/demo.gif")
     parser.add_argument("--url", default="http://127.0.0.1:8765/")
     parser.add_argument("--viewport", default="1560x900", help="browser size, WIDTHxHEIGHT")
     parser.add_argument("--width", type=int, default=1000, help="GIF width in pixels")

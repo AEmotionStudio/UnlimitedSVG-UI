@@ -1,10 +1,22 @@
+<div align="center">
+
 # UnlimitedSVG-UI
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue?style=for-the-badge&logo=linux&logoColor=white)](#what-you-need)
+[![Windows and Mac: experimental](https://img.shields.io/badge/Windows_%26_Mac-experimental-lightgrey?style=for-the-badge)](#what-you-need)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](pyproject.toml)
+[![Graphics card: 8 GB or more](https://img.shields.io/badge/GPU-8_GB%2B-purple?style=for-the-badge)](#what-you-need)
+[![Model: Unlimited-SVG](https://img.shields.io/badge/Model-Unlimited--SVG-orange?style=for-the-badge)](https://huggingface.co/baidu/Unlimited-SVG)
+[![llama.cpp builds](https://img.shields.io/github/actions/workflow/status/AEmotionStudio/llama.cpp-unlimited-svg/build.yml?branch=main&style=for-the-badge&label=llama.cpp%20builds)](https://github.com/AEmotionStudio/llama.cpp-unlimited-svg/actions/workflows/build.yml)
+
+</div>
 
 Turns screenshots, slides, flat logos and icons into SVG you can edit, using
 Baidu's [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) model on
 your own GPU. Nothing leaves the machine.
 
-![The UnlimitedSVG-UI workspace converting a slide beside its image, then a logo. The logo's lettering is rewritten as text, a peak is drawn with the pen and joined to the top bar, its point is pulled up and it is recoloured. The assistant then makes a bar blue and the name bigger, and the page switches to its dark theme](docs/demo.gif)
+![The UnlimitedSVG-UI workspace converting a slide beside its image, then a logo. The logo's lettering is rewritten as text, a peak is drawn with the pen and joined to the top bar, its point is pulled up and it is recoloured. The assistant then makes a bar blue and the name bigger, and the page switches to its dark theme](https://github.com/AEmotionStudio/UnlimitedSVG-UI/releases/download/assets-v1/demo.gif)
 
 Two real conversions on an RTX 4070, then the logo reworked: lettering the model drew badly is written as text, a shape is drawn and combined with another, and the assistant (a local Ollama model) makes the last changes. Nothing is sped up; pauses where the screen does not change are cut to 1.5 seconds, which is mostly the wait while the card is handed from the conversion model to the assistant.
 
@@ -599,8 +611,11 @@ leaves the assistant out):
 
 ```sh
 UNLIMITEDSVG_HOME=$(mktemp -d) uv run unlimitedsvg-ui serve --manage-engine     # an empty history for the picture
-uv run python scripts/record_demo.py --out docs/demo.gif       # once the model is ready
+uv run python scripts/record_demo.py --out data/demo.gif       # once the model is ready
 ```
+
+The animation is not in the repository: it is attached to the `assets-v1` release. Replace it there with
+`gh release upload assets-v1 data/demo.gif --clobber`.
 
 The benchmark that decided the scope is in [bench/](bench/).
 
