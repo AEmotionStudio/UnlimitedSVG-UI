@@ -630,5 +630,5 @@ unmodified copy, or [converted for llama.cpp](https://huggingface.co/AEmotionStu
 it is not included here. [llama.cpp](https://github.com/ggml-org/llama.cpp)
 (MIT) comes from [our builds](https://github.com/AEmotionStudio/llama.cpp-unlimited-svg),
 which add a proposed change that lets it run this model. `scripts/patch_vllm.py` is taken from its
-README. The two photos in `bench/images/photos/` are scikit-image sample
+README. The two photos among the benchmark's test images are scikit-image sample
 images, released as CC0.
