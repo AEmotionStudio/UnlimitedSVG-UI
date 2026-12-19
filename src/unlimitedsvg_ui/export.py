@@ -16,7 +16,9 @@ import colorsys
 import hashlib
 import json
 import math
+import os
 import re
+import sys
 from xml.etree import ElementTree
 
 from . import geometry, palette
@@ -401,12 +403,26 @@ def react(document, name, typescript=False):
 
 # ---- PDF and EPS -------------------------------------------------------------------------------
 
+def _cairosvg():
+    """CairoSVG, with help finding the Cairo library where it is not in the usual place."""
+    if sys.platform == "win32":
+        # Windows has no Cairo of its own. pycairo carries one, and has the same functions as cairocffi.
+        import cairo
+        sys.modules.setdefault("cairocffi", cairo)
+    elif sys.platform == "darwin":
+        places = [os.environ.get("DYLD_FALLBACK_LIBRARY_PATH"), "/opt/homebrew/lib", "/usr/local/lib", "/usr/lib"]
+        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(filter(None, places))      # Homebrew's are not searched
+    import cairosvg
+    return cairosvg
+
+
 def _cairo(kind, svg_text):
     try:
-        import cairosvg
-    except OSError as error:                           # cairocffi could not find the Cairo library
-        raise ExportError("PDF and EPS need the Cairo library, which this system does not have. Install it with "
-                          "the system's package manager (for example: sudo apt install libcairo2), then try again.") from error
+        cairosvg = _cairosvg()
+    except (OSError, ImportError) as error:            # the Cairo library is not there
+        how = ("Install it with Homebrew (brew install cairo)" if sys.platform == "darwin" else "Run install.bat again"
+               if sys.platform == "win32" else "Install it with the system's package manager (for example: sudo apt install libcairo2)")
+        raise ExportError(f"PDF and EPS need the Cairo library, which this system does not have. {how}, then try again.") from error
     convert = cairosvg.svg2pdf if kind == "pdf" else cairosvg.svg2eps
     return convert(bytestring=svg_text.encode("utf-8"), unsafe=False)
 

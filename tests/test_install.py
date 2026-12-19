@@ -1,7 +1,6 @@
 """Tests for install.sh and start.sh: what counts as installed, and that nothing is downloaded unasked."""
 
 import os
-import pty
 import re
 import shutil
 import subprocess
@@ -9,6 +8,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+pty = pytest.importorskip("pty", reason="the scripts are for Linux and Mac")
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (ROOT / "install.sh").read_text()
@@ -108,6 +109,43 @@ def test_saying_no_to_the_model_still_opens_the_app(folder):
     assert "models/unlimited-svg (about 6.3 GB)" in said and "without the model" in said
     assert said.strip().endswith("app: serve --port 8765")       # and it does not try to start the model
     assert not (folder / "models").exists()
+
+
+def without_vllm(folder):
+    """The same checkout on a computer vLLM was never installed on. Its Python notes what it was asked to run."""
+    shutil.rmtree(folder / "models")
+    shutil.rmtree(folder / ".venv-vllm")
+    program(folder / ".venv/bin/python", 'echo "python: $*"\n[[ "$*" != *check* ]]\n')
+
+
+def test_a_smaller_card_gets_llama(folder):
+    without_vllm(folder)
+    program(folder.parent / "tools/nvidia-smi",
+            'case "$*" in *query*) echo "Small GPU, 8188";; *) echo "CUDA Version: 13.0";; esac\n')
+    assert not complete(folder)
+    said = run(folder, "./install.sh", "--yes").stdout
+    assert "needs a card with 12 GB" in said and "python: -m unlimitedsvg_ui.runner install --yes" in said
+    assert not (folder / ".venv-vllm").exists()
+
+
+def test_llama_can_be_chosen_and_stays_chosen(folder):
+    without_vllm(folder)
+    said = run(folder, "./install.sh", "--yes", "--llama").stdout
+    assert "runner install --yes" in said and "vLLM" not in said
+    (folder / "runner").mkdir()
+    assert "runner install --yes" in run(folder, "./install.sh", "--yes").stdout
+    program(folder / ".venv/bin/python", "exit 0\n")         # everything is there now
+    assert complete(folder)
+    said = answering(folder, "", "./start.sh", "--no-browser")
+    assert said.strip() == "app: serve --port 8765 --manage-engine"
+
+
+def test_a_mac_gets_llama(folder):
+    without_vllm(folder)
+    program(folder.parent / "tools/uname", 'case "$1" in -s) echo Darwin;; -m) echo arm64;; esac\n')
+    (folder.parent / "tools/nvidia-smi").unlink()
+    result = run(folder, "./install.sh", "--yes")
+    assert "macOS" in result.stdout and "runner install --yes" in result.stdout and "vLLM" not in result.stdout, result.stderr
 
 
 def test_saying_no_to_the_app_installs_nothing(folder):

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from openai import OpenAI
 
-from common import PROMPT, Results, classify, list_images, looping, prepare, save_output
+from common import LLAMA_PROMPT, PROMPT, Results, classify, list_images, looping, prepare, save_output
 
 ROOT = Path(__file__).resolve().parent.parent
 LOOP_CHECK_EVERY = 64
@@ -41,18 +41,18 @@ def data_url(image):
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def generate(client, model, url, temperature, max_tokens):
+def generate(client, model, url, temperature, max_tokens, prompt=PROMPT):
     """Stream one completion. Returns text, token count, time of first token, looped flag."""
     pieces, chunks, tokens, first, looped = [], 0, None, None, False
     with client.chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": url}},
-            {"type": "text", "text": PROMPT},
+            {"type": "text", "text": prompt},
         ]}],
         temperature=temperature, top_p=1, max_tokens=max_tokens, stream=True,
         stream_options={"include_usage": True},
-        extra_body={"top_k": 0, "repetition_penalty": 1},
+        extra_body={"top_k": 0, "min_p": 0, "repetition_penalty": 1},
     ) as stream:
         for chunk in stream:
             if chunk.usage:
@@ -79,12 +79,13 @@ def main():
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-tokens", type=int, default=30000)
     parser.add_argument("--only", help="run only images whose category/name contains this text")
+    parser.add_argument("--llama", action="store_true", help="the server is llama.cpp's llama-server, not vLLM")
     args = parser.parse_args()
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     results = Results(out_dir, {
-        "path": "vllm", "temperature": args.temperature, "max_new_tokens": args.max_tokens,
+        "path": "llama.cpp" if args.llama else "vllm", "temperature": args.temperature, "max_new_tokens": args.max_tokens,
     })
     client = OpenAI(base_url=args.base_url, api_key="EMPTY", timeout=6000)
 
@@ -94,7 +95,8 @@ def main():
             continue
         url = data_url(prepare(path))
         begin = time.perf_counter()
-        raw, tokens, first, looped = generate(client, args.model, url, args.temperature, args.max_tokens)
+        raw, tokens, first, looped = generate(client, args.model, url, args.temperature, args.max_tokens,
+                                              LLAMA_PROMPT if args.llama else PROMPT)
         end = time.perf_counter()
         decode_seconds = end - first if first else 0
         record = {

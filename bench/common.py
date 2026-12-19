@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from unlimitedsvg_ui.loops import drifting_numbers, looping, tail_period, trim_loop  # noqa: E402,F401
-from unlimitedsvg_ui.prepare import MODEL_SIZE, PAD_GRAY, PROMPT, flatten_alpha, prepare  # noqa: E402,F401
+from unlimitedsvg_ui.prepare import LLAMA_PROMPT, MODEL_SIZE, PAD_GRAY, PROMPT, flatten_alpha, prepare  # noqa: E402,F401
 from unlimitedsvg_ui.repair import SVG_HEADER, extract_svg, repair_svg  # noqa: E402,F401
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}

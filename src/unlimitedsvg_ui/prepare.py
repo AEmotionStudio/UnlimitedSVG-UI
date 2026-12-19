@@ -9,6 +9,7 @@ MODEL_SIZE = 2048          # the model sees one padded square of this size
 CANVAS = 1024              # the model draws on a square canvas of this size
 PAD_GRAY = (127, 127, 127)
 PROMPT = "<image> SVG:"
+LLAMA_PROMPT = " SVG:"     # the same for llama.cpp, which puts the image in front of the text itself
 
 
 def flatten_alpha(image):

@@ -18,12 +18,13 @@ import contextlib
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 
-from .paths import engine_log
+from .paths import START, engine_log
 
-# Free graphics memory the conversion model needs to start: about 8.7 GB for itself with room for a
+# Free graphics memory vLLM needs to start (llama.cpp needs less, see runner.py): about 8.7 GB for itself with room for a
 # whole 32768-token answer, and the 600 MB scripts/serve_vllm.sh leaves for everything else.
 NEEDED_MIB = 9500
 START_TIMEOUT = 600       # seconds to wait for the conversion model to come up
@@ -89,15 +90,41 @@ def users():
     return [f"{name} ({used} MiB)" for used, name in sorted(found, reverse=True)]
 
 
+def _end_with_us(process):
+    """Windows: have the system stop this process when ours ends, however that happens (the window closed, a crash)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Limits(ctypes.Structure):                     # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("times", ctypes.c_int64 * 2), ("flags", wintypes.DWORD), ("working_set", ctypes.c_size_t * 2),
+                    ("processes", wintypes.DWORD), ("affinity", ctypes.c_size_t), ("classes", wintypes.DWORD * 2),
+                    ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    job = kernel.CreateJobObjectW(None, None)
+    limits = Limits(flags=0x2000)                       # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+    kernel.AssignProcessToJobObject(job, int(process._handle))
+    return job                                          # never closed by us: the system does it when we end
+
+
 class EngineProcess:
     """The conversion model's server, started in its own process group so all of it can be stopped."""
 
-    def __init__(self, command, log_path):
+    def __init__(self, command, log_path, env=None):
         log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log_path = log_path
         with open(log_path, "ab") as log:
+            # A group of its own also keeps Ctrl+C in the terminal from reaching it before we stop it.
+            apart = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+                     if sys.platform == "win32" else {"start_new_session": True})
             self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                            start_new_session=True)
+                                            env=env, **apart)
+        self._job = _end_with_us(self.process) if sys.platform == "win32" else None
 
     def poll(self):
         return self.process.poll()
@@ -107,6 +134,10 @@ class EngineProcess:
             os.killpg(self.process.pid, number)
 
     def stop(self, timeout=STOP_TIMEOUT):
+        if sys.platform == "win32":                     # no signals there, and llama-server has nothing to save
+            self.process.terminate()
+            self.process.wait(timeout)
+            return
         self._signal(signal.SIGTERM)
         try:
             self.process.wait(timeout)
@@ -117,7 +148,7 @@ class EngineProcess:
 
 class Card:
     def __init__(self, healthy, launch=None, unload=lambda name: None, on_change=lambda: None,
-                 free=free_mib, who=users, needed=NEEDED_MIB, poll=0.5):
+                 free=free_mib, who=users, needed=NEEDED_MIB, poll=0.5, wait="about a minute"):
         """healthy(): is the conversion model answering. launch(): start it, returning something with
         poll() and stop(); None means UnlimitedSVG-UI does not manage it. unload(name): drop an Ollama model."""
         self.healthy, self.launch, self.unload, self.on_change = healthy, launch, unload, on_change
@@ -126,6 +157,7 @@ class Card:
         self.managed = launch is not None
         self._engine = None               # the conversion model's process, if this object started it
         self._model = None                # the Ollama model the assistant last used
+        self.wait = wait                  # how long loading the conversion model takes, in words
         self._busy = None                 # what is happening now, in words, while switching
         self._note = None                 # the last thing that went wrong
         self._use = threading.Lock()      # held while a conversion or an assistant request is running
@@ -168,7 +200,7 @@ class Card:
                 if self.healthy():
                     if self._engine is None:
                         raise CardError("The conversion model was started outside UnlimitedSVG-UI, so UnlimitedSVG-UI will not unload it. "
-                                        "Stop it yourself, or start UnlimitedSVG-UI with ./start.sh, then ask again.")
+                                        f"Stop it yourself, or start UnlimitedSVG-UI with {START}, then ask again.")
                     self._say("Unloading the conversion model to make room for the assistant.", report)
                     self._stop_engine()
                 if self._model and self._model != model:
@@ -206,7 +238,7 @@ class Card:
                 if held:
                     self._note += f" Ollama has {', '.join(held)} loaded; 'ollama stop {held[0]}' frees it."
                 raise CardError(self._note)
-            self._say("Loading the conversion model. This takes about a minute.", report)
+            self._say(f"Loading the conversion model. This takes {self.wait}.", report)
             try:
                 self._engine = self.launch()
             except OSError as error:

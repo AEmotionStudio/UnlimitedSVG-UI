@@ -1,10 +1,10 @@
-"""Client for the local vLLM server that runs Unlimited-SVG."""
+"""Client for the local model server that runs Unlimited-SVG: vLLM, or llama.cpp's llama-server."""
 
 import json
 
 import httpx
 
-from .prepare import PROMPT, data_url, pad
+from .prepare import LLAMA_PROMPT, PROMPT, data_url, pad
 
 DEFAULT_URL = "http://127.0.0.1:10000/v1"
 DEFAULT_MODEL = "Unlimited-SVG"
@@ -28,6 +28,14 @@ class Engine:
         except httpx.HTTPError:
             return False
 
+    def _is_llama(self):
+        """Whether the server is llama.cpp's. It names itself in every answer."""
+        try:
+            answer = httpx.get(self.base_url.removesuffix("/v1") + "/health", timeout=3.0)
+            return answer.headers.get("server", "").lower().startswith("llama.cpp")
+        except httpx.HTTPError:
+            return False
+
     def stream(self, image, temperature=0.0, max_tokens=MAX_TOKENS):
         """Yield the model's output for one image as it is generated.
 
@@ -35,16 +43,19 @@ class Engine:
         the generator to cancel generation.
         """
         self.last_tokens = None
+        llama = self._is_llama()
         payload = {
             "model": self.model,
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": data_url(pad(image))}},
-                {"type": "text", "text": PROMPT},
+                {"type": "text", "text": LLAMA_PROMPT if llama else PROMPT},
             ]}],
             "temperature": temperature, "top_p": 1, "max_tokens": max_tokens,
             "top_k": 0, "repetition_penalty": 1,
             "stream": True, "stream_options": {"include_usage": True},
         }
+        if llama:
+            payload["min_p"] = 0      # llama.cpp drops unlikely words unless told not to; vLLM never does
         try:
             with httpx.stream("POST", f"{self.base_url}/chat/completions", json=payload,
                               timeout=httpx.Timeout(self.timeout, connect=5.0)) as response:

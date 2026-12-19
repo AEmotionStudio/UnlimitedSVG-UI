@@ -8,6 +8,7 @@ from rich.text import Text
 
 from .. import __version__
 from ..gpu import NEEDED_MIB
+from ..paths import INSTALL
 from .logo import MARK, MARK_SMALL, STUDIO, WORDMARK, colour_at, gradient
 
 ACCENT = colour_at(1.0)        # cyan, for headings
@@ -98,7 +99,13 @@ def details(info, settings):
         if gpu.get("users"):
             _row(table, "Using it", Text(", ".join(gpu["users"][:4]), style="grey62"))
     else:
-        _row(table, "GPU", Text("✖ no NVIDIA GPU found (nvidia-smi did not answer)", style=RED))
+        device = info.get("device")
+        if device:
+            _row(table, "GPU", Text.assemble((device["name"], "bold"), f" · {gb(device['total'])}"))
+        elif not info.get("on_cpu"):
+            _row(table, "GPU", Text("no NVIDIA GPU found (nvidia-smi did not answer)", style="grey62"))
+    if info.get("on_cpu"):
+        _row(table, "Runs on", Text("⚠ the processor, which is slow: no graphics card with 8 GB was found", style=AMBER))
 
     _section(table, "Models")
     model = info.get("model") or {}
@@ -106,9 +113,9 @@ def details(info, settings):
         _row(table, "Conversion", Text.assemble(
             ("✔ ", GREEN), ("Unlimited-SVG", "bold"), f"  {human_bytes(model['size'])}",
             (f" · revision {model['revision'][:7]}" if model.get("revision") else "", "grey62"),
-            (f" · vLLM {model['vllm']}" if model.get("vllm") else "", "grey62")))
+            (f" · vLLM {model['vllm']}" if model.get("vllm") else " · llama.cpp" if model.get("llama") else "", "grey62")))
     else:
-        _row(table, "Conversion", Text("✖ Unlimited-SVG is not downloaded. Run ./install.sh", style=RED))
+        _row(table, "Conversion", Text(f"✖ Unlimited-SVG is not downloaded. Run {INSTALL}", style=RED))
     assistant = info.get("assistant") or {}
     if assistant.get("problem"):
         _row(table, "Assistant", Text("⚠ Ollama is not running, so the Assistant tab is off. Start it with: ollama serve",
@@ -144,7 +151,7 @@ def details(info, settings):
         engine = Text.assemble(("not running; start it with: unlimitedsvg-ui engine", AMBER), (f"  {settings['engine_url']}", "grey62"))
     _row(table, "Model server", engine)
     _row(table, "Port", str(settings["port"]))
-    if settings.get("managed"):
+    if settings.get("managed") and info.get("ram_cap") is not None:
         _row(table, "RAM cap", Text("12 GB for the model server", style="") if info.get("ram_cap")
              else Text("none: no user systemd here, so the model server runs uncapped", style=AMBER))
     for name, value in (info.get("env") or {}).items():
@@ -161,9 +168,9 @@ def problems(info, settings):
     found = []
     model = info.get("model") or {}
     if not model.get("present") or not model.get("server"):
-        found.append((RED, "The model or its server is not installed, so nothing can be converted. Run ./install.sh"))
+        found.append((RED, f"The model or its server is not installed, so nothing can be converted. Run {INSTALL}"))
     gpu = info.get("gpu")
-    if gpu and gpu.get("total") and settings.get("managed"):
+    if gpu and gpu.get("total") and settings.get("managed") and not info.get("on_cpu"):
         free = gpu["total"] - (gpu["used"] or 0)
         if free < info.get("needed_mib", NEEDED_MIB):
             using = ", ".join(gpu.get("users") or [])
@@ -198,7 +205,7 @@ def plain(info, settings):
     model = info.get("model") or {}
     lines = [f"UnlimitedSVG-UI {__version__} by {STUDIO} - workspace at http://127.0.0.1:{settings['port']}",
              f"GPU: {gpu['name']}, {gb(gpu['used'] or 0)} of {gb(gpu['total'] or 0)} used" if gpu else "GPU: none found",
-             (f"Conversion model: {'installed' if model.get('present') else 'missing, run ./install.sh'}"
+             (f"Conversion model: {'installed' if model.get('present') else 'missing, run ' + INSTALL}"
               f"; model server: {'managed by UnlimitedSVG-UI' if settings.get('managed') else settings['engine_url']}")]
     lines += [("ERROR: " if colour == RED else "WARNING: ") + text for colour, text in problems(info, settings)]
     return "\n".join(lines)

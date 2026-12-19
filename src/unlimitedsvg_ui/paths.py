@@ -15,6 +15,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 IN_CHECKOUT = (ROOT / "pyproject.toml").exists()
 
+# What to tell the user to run, in this system's words.
+WINDOWS = os.name == "nt"
+INSTALL = "install.bat" if WINDOWS else "./install.sh"
+START = "start.bat" if WINDOWS else "./start.sh"
+OTHER_PORT = "start.bat -Port 9000" if WINDOWS else "PORT=9000 ./start.sh"
+
 
 def data_dir():
     if os.environ.get("UNLIMITEDSVG_HOME"):

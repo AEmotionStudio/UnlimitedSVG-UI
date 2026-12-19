@@ -1,7 +1,11 @@
 # Models
 
-The conversion model lives here, in `unlimited-svg/`. Nothing but this page is
-committed. `./start.sh` asks to download it when it is missing. It comes from
+The conversion model lives here: in `unlimited-svg/` for vLLM, or in
+`unlimited-svg-gguf/` for llama.cpp. Nothing but this page is committed. `./start.sh` asks to download it when it is missing.
+
+## For vLLM
+
+The original weights come from
 [our mirror](https://huggingface.co/AEmotionStudio/Unlimited-SVG), an unmodified
 copy of [baidu/Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) at
 revision `b639846504cd82058351bd2db65da17c4a848b6c`. By hand:
@@ -13,6 +17,20 @@ revision `b639846504cd82058351bd2db65da17c4a848b6c`. By hand:
 ```
 
 Files you put there yourself are used as they are.
+
+## For llama.cpp
+
+Two files converted from those same weights, from
+[AEmotionStudio/Unlimited-SVG-GGUF](https://huggingface.co/AEmotionStudio/Unlimited-SVG-GGUF):
+the decoder in 8-bit (3.1 GB) and the image encoder in 16-bit (0.9 GB). Their
+checksums are in `src/unlimitedsvg_ui/runner.py`. They need
+[our build of llama.cpp](https://github.com/AEmotionStudio/llama.cpp-unlimited-svg);
+the official one cannot run this model yet. They contain no code.
+
+A 4-bit decoder was tried and dropped: it broke three of four dense diagrams
+and still needed more than a 6 GB card has.
+
+## Baidu's code
 
 UnlimitedSVG-UI needs only the weights. Baidu's code repository is useful for reading
 how the model is meant to be run, and is not needed to run it:

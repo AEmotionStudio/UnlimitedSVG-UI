@@ -19,13 +19,14 @@ from pathlib import Path
 from . import __version__
 from .convert import TEMPERATURES, convert, warnings_for
 from .engine import DEFAULT_URL, Engine, EngineError
-from .paths import ROOT, engine_log
+from .gpu import NEEDED_MIB
+from .paths import INSTALL, OTHER_PORT, ROOT, engine_log
+from .runner import current as current_runner
 from .score import render_png
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
-ENGINE_SCRIPT = ROOT / "scripts" / "serve_vllm.sh"
-MISSING_SCRIPT = (f"Missing {ENGINE_SCRIPT}. Starting the model server needs a git checkout of UnlimitedSVG-UI "
-                  "set up with ./install.sh, not a package installed on its own.")
+NO_RUNNER = (f"The conversion model is not installed in {ROOT}. Run {INSTALL} there. "
+             "It needs the whole UnlimitedSVG-UI folder, not only its Python package.")
 
 
 def _engine(args):
@@ -312,6 +313,24 @@ def _run_server(app, port):
     return 0 if server.started else 1
 
 
+def _open_browser(url):
+    """Open the page as soon as the server, which is about to start, answers."""
+    import threading
+    import time
+    import webbrowser
+
+    import httpx
+
+    def wait():
+        for _ in range(60):
+            with contextlib.suppress(httpx.HTTPError):
+                httpx.get(url + "/api/health", timeout=1)
+                webbrowser.open(url)
+                return
+            time.sleep(0.5)
+    threading.Thread(target=wait, daemon=True, name="unlimitedsvg-ui-browser").start()
+
+
 def cmd_serve(args):
     import logging
     import shutil
@@ -338,7 +357,7 @@ def cmd_serve(args):
 
     # Check before anything starts: uvicorn only finds out after loading the model server.
     if not _port_free(args.port):
-        return fail(f"Port {args.port} is already in use, perhaps by another UnlimitedSVG-UI. Try another: PORT=9000 ./start.sh")
+        return fail(f"Port {args.port} is already in use, perhaps by another UnlimitedSVG-UI. Try another: {OTHER_PORT}")
 
     # Uploads larger than a megabyte are spooled to a temporary file: keep those in this folder,
     # and clear what an earlier run left, as ComfyUI does with its temp folder.
@@ -346,20 +365,26 @@ def cmd_serve(args):
     temp_dir().mkdir(parents=True, exist_ok=True)
     tempfile.tempdir = str(temp_dir())
 
-    card, log = None, None
+    card, log, runner = None, None, None
     if args.manage_engine:
         import shlex
 
-        from .gpu import NEEDED_MIB, Card, EngineProcess
+        from .gpu import Card, EngineProcess
+        from .runner import Runner
 
-        if not ENGINE_SCRIPT.exists() and not os.environ.get("UNLIMITEDSVG_ENGINE_COMMAND"):
-            return fail(MISSING_SCRIPT)
+        # For development: another command to run as the model server, and how much free GPU memory to insist on.
+        if os.environ.get("UNLIMITEDSVG_ENGINE_COMMAND"):
+            runner = Runner("custom", shlex.split(os.environ["UNLIMITEDSVG_ENGINE_COMMAND"]), needed=NEEDED_MIB)
+        else:
+            runner = current_runner()
+        if runner is None:
+            return fail(NO_RUNNER)
         log = engine_log()
         engine = Engine(args.engine_url)
-        # For development: another command to run as the model server, and how much free GPU memory to insist on.
-        command = shlex.split(os.environ["UNLIMITEDSVG_ENGINE_COMMAND"]) if os.environ.get("UNLIMITEDSVG_ENGINE_COMMAND") else ["bash", str(ENGINE_SCRIPT)]
-        needed = int(os.environ.get("UNLIMITEDSVG_ENGINE_NEEDED_MIB", NEEDED_MIB))
-        card = Card(engine.healthy, launch=lambda: EngineProcess(command, log), needed=needed)
+        needed = int(os.environ.get("UNLIMITEDSVG_ENGINE_NEEDED_MIB", runner.needed))
+        card = Card(engine.healthy, launch=lambda: EngineProcess(runner.command, log, runner.env), needed=needed,
+                    wait="a few seconds" if runner.name == "llama.cpp" else "about a minute",
+                    free=runner.free)
         # Closing the terminal window sends a hang-up, which would end this program at once and leave the model
         # server holding the GPU. Treat it as a request to stop, so the usual shutdown runs.
         import atexit
@@ -370,7 +395,7 @@ def cmd_serve(args):
         atexit.register(card.shutdown)
 
     with console.status("Looking at this computer…", spinner="dots") if console.is_terminal else contextlib.nullcontext():
-        info = sysinfo.collect()
+        info = sysinfo.collect(runner=runner)
     url = f"http://127.0.0.1:{args.port}"
     settings = {"port": args.port, "engine_url": args.engine_url, "managed": args.manage_engine,
                 "external": not args.manage_engine and Engine(args.engine_url).healthy(),
@@ -382,8 +407,11 @@ def cmd_serve(args):
                         handlers=[RichHandler(console=console, show_path=False, markup=False, rich_tracebacks=True,
                                               log_time_format="%H:%M:%S")])
     app = create_app(args.engine_url, card=card)
-    monitor = TerminalMonitor(app.state.workspace, console, url, log_path=log, live=not (args.quiet or args.plain))
+    monitor = TerminalMonitor(app.state.workspace, console, url, log_path=log, live=not (args.quiet or args.plain),
+                              runner=runner.name if runner else "vLLM")
     monitor.start()
+    if args.open:
+        _open_browser(url)
     try:
         return _run_server(app, args.port)
     finally:
@@ -399,9 +427,15 @@ def _short(path):
 
 
 def cmd_engine(args):
-    if not ENGINE_SCRIPT.exists():
-        sys.exit(MISSING_SCRIPT)
-    os.execvp("bash", ["bash", str(ENGINE_SCRIPT)])
+    runner = current_runner()
+    if runner is None:
+        sys.exit(NO_RUNNER)
+    if os.name == "posix":
+        os.execvpe(runner.command[0], runner.command, runner.env or os.environ)
+    import subprocess
+    with contextlib.suppress(KeyboardInterrupt):      # Ctrl+C reaches the server too, which stops by itself
+        return subprocess.run(runner.command, env=runner.env, check=False).returncode
+    return 0
 
 
 def main(argv=None):
@@ -475,6 +509,7 @@ def main(argv=None):
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--manage-engine", action="store_true",
                        help="start the model server, and unload and reload it to share the GPU with the assistant")
+    serve.add_argument("--open", action="store_true", help="open the page in the browser once it answers")
     serve.add_argument("--quiet", action="store_true", help="show the banner and the log, without the live panel")
     serve.add_argument("--plain", action="store_true", help="no colour, art or live panel, for logs and pipes")
     serve.set_defaults(run=cmd_serve)

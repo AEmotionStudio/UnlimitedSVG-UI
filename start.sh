@@ -56,7 +56,9 @@ engine_ready() { curl -sf -o /dev/null --max-time 2 "$ENGINE_URL/health"; }
 # A model server that is already running is used as it is, and the banner says so.
 # Without the model there is nothing to start: the page still opens, for editing.
 MANAGE=()
-if ! engine_ready && [[ -f "$ROOT/models/unlimited-svg/config.json" && -x "${UNLIMITEDSVG_VLLM_VENV:-$ROOT/.venv-vllm}/bin/python" ]]; then
+vllm_here() { [[ -f "$ROOT/models/unlimited-svg/config.json" && -x "${UNLIMITEDSVG_VLLM_VENV:-$ROOT/.venv-vllm}/bin/python" ]]; }
+llama_here() { [[ -d "$ROOT/runner" ]] && "$ROOT/.venv/bin/python" -m unlimitedsvg_ui.runner manage; }
+if ! engine_ready && { vllm_here || llama_here; }; then
   MANAGE=(--manage-engine)
 fi
 
@@ -64,11 +66,13 @@ fi
 serve_pid=$!
 
 # Open the browser once the page answers, unless UnlimitedSVG-UI stopped (it prints why).
-if (( OPEN_BROWSER )) && command -v xdg-open >/dev/null; then
+OPENER=xdg-open
+[[ "$(uname -s)" == Darwin ]] && OPENER=open
+if (( OPEN_BROWSER )) && command -v "$OPENER" >/dev/null; then
   for _ in $(seq 1 60); do
     kill -0 "$serve_pid" 2>/dev/null || break
     if curl -sf -o /dev/null --max-time 1 "http://127.0.0.1:$PORT/api/health"; then
-      xdg-open "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
+      "$OPENER" "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
       break
     fi
     sleep 0.5

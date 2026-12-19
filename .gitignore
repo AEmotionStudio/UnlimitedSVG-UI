@@ -20,3 +20,7 @@ bench/out/
 
 # Node
 node_modules/
+
+# llama.cpp, downloaded by the installer (see src/unlimitedsvg_ui/runner.py)
+runner/
+runner.new/

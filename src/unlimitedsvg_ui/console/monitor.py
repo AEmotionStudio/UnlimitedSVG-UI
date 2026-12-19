@@ -26,8 +26,8 @@ from .banner import ACCENT, AMBER, BLUE, GREEN, RED, bar, gb
 from .logo import gradient
 from .sysinfo import memory
 
-# What the vLLM server's log says as it comes up, in order, and how the terminal names each stage.
-STAGES = [
+# What each model server's log says as it comes up, in order, and how the terminal names each stage.
+VLLM_STAGES = [
     (re.compile(r"Initializing a V1 LLM engine|Initializing model"), "Starting the engine"),
     (re.compile(r"Loading safetensors|Loading weights"), "Loading weights"),
     (re.compile(r"torch\.compile|Compiling a graph"), "Compiling kernels"),
@@ -35,16 +35,22 @@ STAGES = [
     (re.compile(r"JIT kernel warmup|warmup"), "Warming up"),
     (re.compile(r"Capturing CUDA graphs|Graph capturing"), "Capturing CUDA graphs"),
 ]
-READY = re.compile(r"Application startup complete")
-TROUBLE = re.compile(r"\bERROR\b|Traceback|Error:|out of memory|OutOfMemory|Killed|RuntimeError|Exception")
+LLAMA_STAGES = [
+    (re.compile(r"llama_server: initializing"), "Starting the server"),
+    (re.compile(r"load_model: loading model"), "Loading weights"),
+    (re.compile(r"loaded multimodal model"), "Reserving memory"),
+]
+STAGES = {"llama.cpp": LLAMA_STAGES}        # anything else is vLLM
+READY = re.compile(r"Application startup complete|server_\w+: listening on http")
+TROUBLE = re.compile(r"\bERROR\b|^[\d.]+ E |Traceback|Error:|out of memory|OutOfMemory|Killed|RuntimeError|Exception")
 GPU_POLL = 2.0
 
 
-def stage_of(line):
-    """The stage a log line marks (1-based), len(STAGES) + 1 for ready, or None."""
+def stage_of(line, stages=VLLM_STAGES):
+    """The stage a log line marks (1-based), len(stages) + 1 for ready, or None."""
     if READY.search(line):
-        return len(STAGES) + 1
-    for number, (pattern, _) in enumerate(STAGES, 1):
+        return len(stages) + 1
+    for number, (pattern, _) in enumerate(stages, 1):
         if pattern.search(line):
             return number
     return None
@@ -66,7 +72,8 @@ def tokens_text(count):
 class EngineLoad:
     """Follows the model server's log while it starts."""
 
-    def __init__(self, log_path):
+    def __init__(self, log_path, runner="vLLM"):
+        self.runner, self.stages = runner, STAGES.get(runner, VLLM_STAGES)
         self.log_path = Path(log_path) if log_path else None
         self.offset = self._size()
         self.stage = 0
@@ -111,10 +118,10 @@ class EngineLoad:
             if not line:
                 continue
             self.recent.append(line)
-            number = stage_of(line)
+            number = stage_of(line, self.stages)
             if self.active and number and number > self.stage:
                 now = time.monotonic()
-                name = STAGES[number - 1][1] if number <= len(STAGES) else "Ready"
+                name = self.stages[number - 1][1] if number <= len(self.stages) else "Ready"
                 reached.append((number, name, now - self.stage_started))
                 self.stage, self.stage_started = number, now
         return reached
@@ -133,10 +140,10 @@ class EngineLoad:
 
 
 class TerminalMonitor:
-    def __init__(self, space, console, url, log_path=None, live=True):
+    def __init__(self, space, console, url, log_path=None, live=True, runner="vLLM"):
         self.space, self.console, self.url = space, console, url
         self.use_live = live and console.is_terminal
-        self.engine = EngineLoad(log_path)
+        self.engine = EngineLoad(log_path, runner)
         self.started = time.monotonic()
         self.jobs = {}                 # id -> {"name", "state", "since", "attempts"}
         self.counts = collections.Counter()
@@ -383,7 +390,7 @@ class TerminalMonitor:
 
     def _follow_engine(self):
         for number, name, took in self.engine.read():
-            if number <= len(STAGES):
+            if number <= len(self.engine.stages):
                 self.note(f"model server: {name}" + (f"  (previous step {duration(took)})" if number > 1 else ""))
 
     def _poll(self):
@@ -435,10 +442,10 @@ class TerminalMonitor:
 
         now = time.monotonic()
         if self.engine.active:
-            stage = self.engine.stage
-            name = STAGES[stage - 1][1] if 0 < stage <= len(STAGES) else "Launching vLLM"
-            line = Text.assemble(("Model server  ", "bold"), bar(stage / len(STAGES), 12),
-                                 f"  step {stage}/{len(STAGES)} ", (name, ACCENT),
+            stage, stages = self.engine.stage, self.engine.stages
+            name = stages[stage - 1][1] if 0 < stage <= len(stages) else f"Launching {self.engine.runner}"
+            line = Text.assemble(("Model server  ", "bold"), bar(stage / len(stages), 12),
+                                 f"  step {stage}/{len(stages)} ", (name, ACCENT),
                                  (f"  {duration(now - self.engine.started)}", "grey62"))
             rows.add_row(self._spinner("engine", "#c084fc"), line)
 

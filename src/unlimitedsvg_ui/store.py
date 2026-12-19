@@ -23,11 +23,22 @@ from pathlib import Path
 
 from PIL import Image
 
-from .paths import history_dir
+from .paths import WINDOWS, history_dir
 
 MAX_ITEMS = 100
 BUSY = ("queued", "running", "finishing")   # states in which the worker still owns a conversion
 _ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _patient(action, *args, **kwargs):
+    """Do something to a file, waiting a moment if it is in use. Windows refuses to replace or delete a file that is
+    being read, even by this program; elsewhere that is allowed and this never waits."""
+    for _ in range(80 if WINDOWS else 0):
+        try:
+            return action(*args, **kwargs)
+        except PermissionError:
+            time.sleep(0.025)
+    return action(*args, **kwargs)
 
 
 def default_root():
@@ -77,13 +88,13 @@ class Store:
         return self.update(job_id, width=image.width, height=image.height)
 
     def meta(self, job_id):
-        return json.loads((self.folder(job_id) / "meta.json").read_text(encoding="utf-8"))
+        return json.loads(_patient((self.folder(job_id) / "meta.json").read_text, encoding="utf-8"))
 
     def save_meta(self, meta):
         path = self.root / meta["id"] / "meta.json"
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(meta), encoding="utf-8")
-        temporary.replace(path)     # a reader never sees a half-written file
+        _patient(temporary.replace, path)     # a reader never sees a half-written file
 
     def update(self, job_id, **changes):
         with self._lock:
@@ -97,13 +108,13 @@ class Store:
         items = []
         for folder in self.root.iterdir():
             try:
-                items.append(json.loads((folder / "meta.json").read_text(encoding="utf-8")))
+                items.append(json.loads(_patient((folder / "meta.json").read_text, encoding="utf-8")))
             except (OSError, ValueError):
                 continue
         return sorted(items, key=lambda meta: meta["created"], reverse=True)
 
     def delete(self, job_id):
-        shutil.rmtree(self.folder(job_id))
+        _patient(shutil.rmtree, self.folder(job_id))
 
     def prune(self, keep=()):
         """Remove the oldest finished conversions beyond the cap. Returns the ids removed."""
@@ -125,16 +136,16 @@ class Store:
     def read(self, job_id, filename):
         """Text of a file in the conversion's folder, or None if it does not exist."""
         path = self.folder(job_id) / filename
-        return path.read_text(encoding="utf-8") if path.exists() else None
+        return _patient(path.read_text, encoding="utf-8") if path.exists() else None
 
     def write(self, job_id, filename, text):
         path = self.folder(job_id) / filename
         temporary = path.with_name(path.name + ".tmp")
         temporary.write_text(text, encoding="utf-8")
-        temporary.replace(path)
+        _patient(temporary.replace, path)
 
     def remove(self, job_id, filename):
-        (self.folder(job_id) / filename).unlink(missing_ok=True)
+        _patient((self.folder(job_id) / filename).unlink, missing_ok=True)
 
     def path(self, job_id, filename):
         return self.folder(job_id) / filename

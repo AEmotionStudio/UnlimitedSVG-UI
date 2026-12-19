@@ -71,6 +71,10 @@ HF_HUB_OFFLINE=1 $CAP .venv-svg-hf/bin/python bench/run_hf.py --out bench/out/hf
 scripts/serve_vllm.sh        # the same thing as `unlimitedsvg-ui engine`
 # ...and run the images through it from another
 .venv-vllm/bin/python bench/run_vllm.py --out bench/out/vllm
+
+# llama.cpp path: the same, with its server running instead
+UNLIMITEDSVG_RUNNER=llama.cpp .venv/bin/unlimitedsvg-ui engine
+uv run --with openai bench/run_vllm.py --llama --out bench/out/llama
 ```
 
 The server takes what is free when it starts, less 600 MB, up to 80% of the
@@ -113,6 +117,20 @@ The report then shows the pass criteria.
 | Basic-shape share | Share of elements that are `rect`, `circle`, `line` and similar |
 | Text elements | Real `<text>` elements, as opposed to outlined letters |
 | Text recall | Share of the source SVG's text strings found in the output's text |
+
+## vLLM and llama.cpp
+
+The 43 images, one attempt each at temperature 0, on an RTX 4070:
+
+| Server and model | Complete SVGs | Median similarity | Tokens per second | Graphics memory |
+| --- | --- | --- | --- | --- |
+| vLLM, original weights | 34 | 0.968 | 273 | about 9.3 GB |
+| llama.cpp (Vulkan), 8-bit | 38 | 0.970 | 338 | 6.6 GB |
+| llama.cpp (Vulkan), 4-bit, 16-bit token cache | 35 | 0.957 | not compared | 7.5 GB |
+
+The 4-bit model broke three of the four dense generated diagrams, so only the
+8-bit one is offered. The rest of the app's work (retries, repair, cleaning)
+comes on top of these numbers.
 
 ## Assistant probe
 

@@ -5,6 +5,19 @@ been released, so entries are grouped by the day the work was pushed.
 
 ## 2026-12-18
 
+### Added
+
+- **Windows and Mac, experimental.** `start.bat` and `install.bat` do on
+  Windows what `start.sh` and `install.sh` do on Linux and Macs with Apple
+  Silicon. Nobody has used the app on a real Windows computer or Mac yet.
+- **A second way to run the model.** llama.cpp runs it on graphics cards of
+  8 GB or more, not only NVIDIA's, with a 4 GB download instead of 15, and
+  slowly without a card. The installer uses it where vLLM cannot run;
+  `./install.sh --llama` chooses it anyway. Linux with a 12 GB NVIDIA card
+  still uses vLLM.
+- **Any computer can edit.** The installer no longer stops on one that cannot
+  run the model.
+
 ### Changed
 
 - **usvg is now UnlimitedSVG-UI.** The old name belongs to a well-known SVG

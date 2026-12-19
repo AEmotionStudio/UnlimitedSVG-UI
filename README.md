@@ -24,39 +24,69 @@ The benchmark behind this is in [bench/](bench/).
 
 ## Set up
 
+On Linux, or a Mac with Apple Silicon:
+
 ```sh
 git clone https://github.com/AEmotionStudio/UnlimitedSVG-UI
 cd UnlimitedSVG-UI
 ./start.sh
 ```
 
-`start.sh` looks at what is installed. The first time it checks the computer,
-lists what is missing and asks before downloading: first the app (0.8 GB), then
-the model and its server (about 15 GB). Say no to the second and the workspace
-opens for editing and exporting only; it asks again next time. An interrupted
-download resumes.
+On Windows, download the folder (Code → Download ZIP on GitHub, then Extract
+All) or clone it, and double-click `start.bat`.
 
-`./install.sh` does the installing without starting, and `./install.sh --yes`
-does it without asking. To update, run `git pull`, then `./start.sh`. To remove
-UnlimitedSVG-UI, delete the folder.
+> **Windows and Mac are experimental.** The model's program was built and
+> tested on both, but the app itself has only been used on Linux so far. Reports are welcome.
+
+The first time, the start script checks the computer, lists what is missing
+and asks before downloading: first the app (0.8 GB), then the model and the
+program that runs it (4 or 15 GB, see below). Say no to the second and the
+workspace opens for editing and exporting only; it asks again next time. An
+interrupted download resumes.
+
+`./install.sh` (`install.bat` on Windows) does the installing without starting,
+and `./install.sh --yes` (`install.bat -Yes`) does it without asking. To
+update, run `git pull`, then start it again. To remove UnlimitedSVG-UI, delete
+the folder.
 
 ### What you need
 
-| Need | Why |
+Editing and exporting work on any of these systems. Converting images needs
+one of the following; the installer picks it for you.
+
+| Computer | Runs the model with | Download |
+| --- | --- | --- |
+| Linux or WSL2 with an NVIDIA card of 12 GB and a driver that supports CUDA 13 | vLLM | about 15 GB |
+| Windows or Linux with another graphics card of 8 GB or more | llama.cpp | about 4 GB |
+| Mac with Apple Silicon and 16 GB of memory or more | llama.cpp | about 4 GB |
+| No such card, but 12 GB of memory or more | llama.cpp on the processor: more than a minute for a small icon, much longer for a busy image | about 4 GB |
+
+Only x86-64 processors are supported on Windows and Linux. llama.cpp needs
+about 6.6 GB of the card's memory free, vLLM about 9.3 GB. Keep 5 GB of disk
+free for llama.cpp, or 18 GB for vLLM. [Ollama](https://ollama.com) is
+optional, for the Assistant tab only.
+
+On Linux, `./install.sh --llama` chooses llama.cpp even where vLLM would work.
+On 43 test images with an RTX 4070 the two did equally well: 34 complete SVGs
+with vLLM and 38 with llama.cpp from one attempt each, with a median
+similarity of 0.97 for both. llama.cpp wrote faster (338 tokens per second
+against 273) but took about a second longer to begin each image, and its very
+first image takes up to a minute longer while the graphics driver prepares.
+It has been tested with that one card; AMD, Intel and Apple graphics should
+work, but have not been tried with the app. Cards with 6 GB are too small.
+
+vLLM takes what graphics memory is free when it starts, less 600 MB for itself
+and the rest of the desktop, up to 80% of the card. A browser or video player
+holding a gigabyte or two is fine; with too little free, `unlimitedsvg-ui
+engine` says what to close. These settings change the choices:
+
+| Variable | Effect |
 | --- | --- |
-| x86-64 Linux, or WSL2 on Windows | The model server (vLLM) and the PyTorch and CUDA versions the model is pinned to are built for Linux only. A Mac cannot run the model. |
-| An NVIDIA GPU with 12 GB of memory | The model takes about 6.8 GB, and the SVG it writes needs room on top. The server takes what is free when it starts, up to 80% of the card, and needs about 9.3 GB free. |
-| An NVIDIA driver that supports CUDA 13 | The model's pinned PyTorch is built for CUDA 13. `install.sh` checks this; it cannot install a driver for you. |
-| About 18 GB of free disk | 6.3 GB of weights and 9 GB for the model server's packages, plus room while installing. `install.sh` checks. |
-| [Ollama](https://ollama.com), optional | Only for the Assistant tab. |
+| `UNLIMITEDSVG_RUNNER` | `vllm` or `llama.cpp`, when both are installed |
+| `UNLIMITEDSVG_DEVICE` | The graphics card llama.cpp uses, such as `Vulkan1`, or `none` for the processor |
+| `UNLIMITEDSVG_GPU_SHARE` | The share of the card vLLM takes, such as `0.75` |
 
-The model server takes what graphics memory is free when it starts, less
-600 MB for itself and the rest of the desktop, up to 80% of the card. A
-browser or video player holding a gigabyte or two is fine; with less than
-about 9.3 GB free, `unlimitedsvg-ui engine` says what to close. Set `UNLIMITEDSVG_GPU_SHARE`
-(for example `0.75`) to choose the share yourself.
-
-You do not need to install Python or uv. `install.sh` downloads uv if you do
+You do not need to install Python or uv. The installer downloads uv if you do
 not have it, and always uses its own Python 3.12, whatever Python the system
 has.
 
@@ -69,8 +99,9 @@ folder and it is gone.
 | --- | --- |
 | `.uv/` | uv, if it was not already installed; its Python 3.12 and download cache |
 | `.venv/` | UnlimitedSVG-UI |
-| `.venv-vllm/` | The model server: vLLM, PyTorch, CUDA libraries |
-| `models/` | The conversion model, in `models/unlimited-svg/` |
+| `.venv-vllm/` | With vLLM: the model server, PyTorch and CUDA libraries |
+| `runner/` | With llama.cpp: the model server |
+| `models/` | The conversion model, in `models/unlimited-svg/` (vLLM) or `models/unlimited-svg-gguf/` (llama.cpp) |
 | `data/` | Conversion history, the model server's log and its compiled kernels |
 | `data/tmp/` | Temporary files, cleared each time UnlimitedSVG-UI or the model server starts |
 
@@ -80,34 +111,33 @@ characters): then only the sockets, which hold no data, go to a private folder
 in `$XDG_RUNTIME_DIR` (or `/tmp` if that is not set), and the log says so. Ollama, if you use it, keeps its
 models in its own place.
 
-The model server runs under a 12 GB RAM cap where a user systemd is available,
+vLLM runs under a 12 GB RAM cap where a user systemd is available,
 so a run that needs too much stops by itself instead of taking the desktop
 down. Without one (most containers, and WSL2 unless systemd is turned on) it
 runs without the cap and says so.
 
-### Other computers
+### Use another computer's model
 
-`unlimitedsvg-ui convert`, `batch` and `serve` themselves need only Python, so they also
-run on a computer without the GPU, Windows and macOS included, using the model
-server on the Linux machine that has it. Install them there with
-[uv](https://docs.astral.sh/uv/) (`uv sync`) and run them with `uv run unlimitedsvg-ui`.
+A computer that cannot run the model can use the model server of one that can.
+Install only the app there (say no to the model).
 
 The model server only accepts connections from its own machine, so reach it
 through an SSH tunnel:
 
 ```sh
 ssh -N -L 10000:127.0.0.1:10000 you@gpu-machine     # leave this running
-uv run unlimitedsvg-ui convert logo.png                         # uses http://127.0.0.1:10000/v1
+.venv/bin/unlimitedsvg-ui convert logo.png          # uses http://127.0.0.1:10000/v1
 ```
 
-`./start.sh` and `--manage-engine` need the model server on the same machine.
+The workspace uses it too: with the tunnel open, start it as usual.
 
 ## Use
 
 The quick way is `./start.sh`: it starts the workspace, which loads the model
 server in the background, and opens it in your browser. The model server is
-ready in about a minute; the first start after installing takes a little
-longer while it compiles its kernels. Ctrl+C stops all of it.
+ready in about a minute with vLLM and a few seconds with llama.cpp; the first
+start after installing takes longer. Ctrl+C stops all of it. On Windows, use
+`start.bat`; closing its window also stops everything.
 
 The terminal opens with a banner: this computer (system, CPU, memory, disk,
 GPU and how much of its memory is free), the conversion model and the
@@ -125,6 +155,9 @@ running now, with tokens per second.
 | `./start.sh --quiet` | Banner and log, without the live panel |
 | `./start.sh --plain` | No colour, art or live panel; one line per event, for a log file |
 | `PORT=9000 ./start.sh` | Use another port for the web page |
+
+On Windows these are `start.bat -NoBrowser`, `-Quiet`, `-Plain` and `-Port 9000`,
+and the commands below are in `.venv\Scripts\` instead of `.venv/bin/`.
 
 Output sent to a file or a pipe is plain on its own, and so is any terminal
 with `NO_COLOR` set.
@@ -383,14 +416,14 @@ The assistant can only edit the open document. It has no access to files,
 the network or a shell. Wording inside a converted image reaches the model and
 could try to steer it; the most it can do is make edits you can undo.
 
-**Sharing the GPU.** The conversion model uses about 10 GB of a 12 GB card, so
-it and the assistant's model take turns. When started with `./start.sh` (or
+**Sharing the GPU.** The conversion model uses about 10 GB of a 12 GB card with vLLM
+(6.6 GB with llama.cpp), so it and the assistant's model take turns. When started with `./start.sh` (or
 `unlimitedsvg-ui serve --manage-engine`), the workspace does this itself:
 
 | You do | The workspace does |
 | --- | --- |
 | Ask the assistant something | Unloads the conversion model, then Ollama loads the assistant's model |
-| Add an image afterwards | Unloads the assistant's model and loads the conversion model again (about a minute), then converts |
+| Add an image afterwards | Unloads the assistant's model and loads the conversion model again (about a minute with vLLM, a few seconds with llama.cpp), then converts |
 | Stop the workspace | Stops the conversion model and unloads the assistant's model, so the card is free for the next start |
 
 The top bar shows which one is loaded. The workspace only stops a model server
@@ -512,9 +545,9 @@ Differences mode in the workspace, shows where to look.
 
 ## Safety notes
 
-- Loading the model runs Python code shipped with it. That code was read at the
+- With vLLM, loading the model runs Python code shipped with it. That code was read at the
   pinned revision; read it again before changing the pin.
-- Where a user systemd is available, the model server runs under a 12 GB
+- Where a user systemd is available, vLLM runs under a 12 GB
   memory cap, so a run that needs too much RAM stops by itself instead of
   taking the desktop session down.
 - The server and the web page listen on this machine only.
@@ -576,8 +609,11 @@ The benchmark that decided the scope is in [bench/](bench/).
 UnlimitedSVG-UI is released under the [MIT licence](LICENSE).
 
 It runs Baidu's [Unlimited-SVG](https://github.com/baidu/Unlimited-SVG) model,
-which is also MIT licensed (Copyright (c) 2026 Baidu). `install.sh` downloads
-it from [our mirror](https://huggingface.co/AEmotionStudio/Unlimited-SVG), an
-unmodified copy; it is not included here. `scripts/patch_vllm.py` is taken from its
+which is also MIT licensed (Copyright (c) 2026 Baidu). It is downloaded from
+[our mirror](https://huggingface.co/AEmotionStudio/Unlimited-SVG), an
+unmodified copy, or [converted for llama.cpp](https://huggingface.co/AEmotionStudio/Unlimited-SVG-GGUF);
+it is not included here. [llama.cpp](https://github.com/ggml-org/llama.cpp)
+(MIT) comes from [our builds](https://github.com/AEmotionStudio/llama.cpp-unlimited-svg),
+which add a proposed change that lets it run this model. `scripts/patch_vllm.py` is taken from its
 README. The two photos in `bench/images/photos/` are scikit-image sample
 images, released as CC0.

@@ -14,6 +14,7 @@ from rich.console import Console
 
 from unlimitedsvg_ui.console import banner, monitor
 from unlimitedsvg_ui.console.logo import MARK, MARK_SMALL, WORDMARK, colour_at, gradient
+from unlimitedsvg_ui.paths import INSTALL
 from unlimitedsvg_ui.web.app import Hub
 
 SETTINGS = {"port": 8765, "engine_url": "http://127.0.0.1:10000/v1", "managed": True, "log": "data/logs/engine.log"}
@@ -63,7 +64,7 @@ def test_banner_narrow_and_with_nothing_installed():
     banner.print_banner(out, BARE, SETTINGS)
     text = out.export_text()
     assert MARK_SMALL[2].strip() in text
-    assert "no NVIDIA GPU" in text and "./install.sh" in text and "ollama serve" in text
+    assert "no NVIDIA GPU" in text and INSTALL in text and "ollama serve" in text
     assert max(len(line) for line in text.splitlines()) <= 80
 
 

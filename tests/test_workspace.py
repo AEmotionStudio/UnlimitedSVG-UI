@@ -536,3 +536,18 @@ def test_attempts_are_studied_once_and_ahead_of_time(tmp_path, monkeypatch):
     for path in kept:                       # kept by a version that judged differently: worked out again
         path.write_text('{"version": 0}')
     assert client.post(f"/api/jobs/{job}/choose", json={"attempt": 0}).json()["ssim"] > 0.95
+
+
+def test_saving_waits_while_the_file_is_in_use(monkeypatch):
+    from unlimitedsvg_ui import store as module
+    monkeypatch.setattr(module, "WINDOWS", True)
+    refusals = [PermissionError("in use"), PermissionError("in use")]
+
+    def action(value, again):
+        if refusals:
+            raise refusals.pop()
+        return value, again
+    assert module._patient(action, 1, again=2) == (1, 2)
+    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+    with pytest.raises(PermissionError):
+        module._patient(lambda: (_ for _ in ()).throw(PermissionError("for good")))
