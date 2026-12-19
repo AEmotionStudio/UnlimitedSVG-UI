@@ -619,6 +619,12 @@ The animation is not in the repository: it is attached to the `assets-v1` releas
 
 The benchmark that decided the scope is in [bench/](bench/).
 
+## Contributing
+
+Issues and pull requests are welcome, and reports from Windows and Mac users
+especially. Run `uv run pytest` before sending a change; it needs no graphics
+card.
+
 ## Licence
 
 UnlimitedSVG-UI is released under the [MIT licence](LICENSE).
@@ -632,3 +638,15 @@ it is not included here. [llama.cpp](https://github.com/ggml-org/llama.cpp)
 which add a proposed change that lets it run this model. `scripts/patch_vllm.py` is taken from its
 README. The two photos among the benchmark's test images are scikit-image sample
 images, released as CC0.
+
+---
+
+<div align="center">
+
+**Developed by [Æmotion Studio](https://aemotionstudio.org/)**
+
+[![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@aemotionstudio/videos)
+[![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/UzC9353mfp)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/aemotionstudio)
+
+</div>
